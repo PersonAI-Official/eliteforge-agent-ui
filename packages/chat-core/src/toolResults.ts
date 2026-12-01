@@ -1,4 +1,4 @@
-import { parseToolBatchResult, type ToolBatchItemResult } from "./toolBatch";
+import { parseToolBatchResult, type ToolBatchItemResult, type ToolBatchStatus } from "./toolBatch";
 /**
  * True when a tool result payload reports a top-level failure. Nested
  * `isError` flags belong to inner structured data and must not turn the whole
@@ -13,6 +13,71 @@ export function toolResultIsError(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+export interface ToolBatchItemOutcome {
+  index: number;
+  status: ToolBatchStatus;
+  failed: boolean;
+  errorText?: string;
+}
+
+export interface ToolBatchOutcome {
+  total: number;
+  succeeded: number;
+  failed: number;
+  partialFailed: boolean;
+  allFailed: boolean;
+  items: ToolBatchItemOutcome[];
+}
+
+function batchItemErrorText(item: ToolBatchItemResult): string | undefined {
+  if (typeof item.result === "string" && item.result.trim()) return item.result.trim();
+  if (Array.isArray(item.content)) {
+    for (const block of item.content) {
+      if (block && typeof block === "object" && "text" in block && typeof (block as { text?: unknown }).text === "string") {
+        const text = (block as { text: string }).text.trim();
+        if (text) return text;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Summarizes per-item and overall outcomes for a `toolBatch` result payload. */
+export function toolBatchOutcome(raw: string): ToolBatchOutcome | null {
+  if (!raw) return null;
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { return null; }
+  const root = object(parsed);
+  const batch = parseToolBatchResult(root.structured ?? root);
+  if (!batch) return null;
+
+  let succeeded = 0;
+  let failed = 0;
+  let hasPending = false;
+  const items: ToolBatchItemOutcome[] = batch.results.map((row) => {
+    const pending = row.status === "Pending" || row.status === "Waiting" || row.status === "Running";
+    if (pending) hasPending = true;
+    const itemFailed = !pending && (row.status === "Failed" || row.isError === true);
+    if (itemFailed) failed += 1;
+    else if (!pending && row.status === "Completed") succeeded += 1;
+    return {
+      index: row.index,
+      status: row.status,
+      failed: itemFailed,
+      ...(itemFailed ? { errorText: batchItemErrorText(row) } : {}),
+    };
+  });
+
+  return {
+    total: batch.results.length,
+    succeeded,
+    failed,
+    partialFailed: !hasPending && failed > 0 && succeeded > 0,
+    allFailed: !hasPending && failed > 0 && succeeded === 0,
+    items,
+  };
 }
 
 /** Safe, shared projection of live and persisted tool outputs. */

@@ -1,3 +1,4 @@
+import { isCommandCompletionText } from "./commandCompletion";
 import { type ToolBatchItem, parseToolApprovalDetails } from "./toolBatch";
 import { approvalPresentation } from "./approvalPresentation";
 import type { ChatAnnotation } from "./annotationTypes";
@@ -114,7 +115,9 @@ export function historyMessages(page: SessionHistory, labels?: ChatUserInputLabe
     // Restore its host attribution when replaying those durable records.
     const provenance = message.role === "User" && /^后台子执行已完成（childRunId=[^，]+，status=/.test(text)
       ? { sender: { kind: "SYSTEM", displayName: "系统通知" }, source: "ChildRunCompletion" }
-      : message.provenance;
+      : message.role === "User" && !message.provenance && isCommandCompletionText(text)
+        ? { sender: { kind: "SYSTEM", displayName: "系统通知" }, source: "command_completion" }
+        : message.provenance;
     // Some failed attempts store the run diagnostic as assistant text as well.
     // Render that through the error view once, preserving the source record.
     const isRunDiagnostic = message.role === "Assistant" && text === runs.get(message.runId)?.error;

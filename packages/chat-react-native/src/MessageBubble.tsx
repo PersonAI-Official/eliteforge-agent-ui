@@ -1,14 +1,16 @@
-import { useMemo, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { useMemo, useState, type ReactNode } from "react";
+import { Pressable, Text, View } from "react-native";
 import {
   formatTime,
   parseArtifacts,
+  parseCommandCompletionNotice,
   type ChatA2uiActionHandler,
   type ChatA2uiSession,
   type ChatArtifactAction,
   type ChatArtifactItem,
   type ChatArtifactLabels,
   type ChatMessage,
+  type CommandCompletionNotice,
 } from "@personai/agent-ui-chat-core/headless";
 import { A2UIClient, A2UIRenderer } from "@personai/agent-ui-a2ui-react-native";
 import { ArtifactList } from "./ArtifactList";
@@ -98,6 +100,76 @@ function MessageA2UI({
   );
 }
 
+function CommandCompletionNativeCard({
+  notice,
+  theme,
+  style,
+}: {
+  notice: CommandCompletionNotice;
+  theme: ChatReactNativeTheme;
+  style?: ChatStyle;
+}): ReactNode {
+  const [expanded, setExpanded] = useState(false);
+  const failed = notice.outcome === "failed";
+  const completed = notice.outcome === "completed";
+  return (
+    <View style={[{ marginVertical: 2 }, style]}>
+      <Pressable
+        accessibilityLabel={notice.title}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        style={{
+          alignItems: "center",
+          flexDirection: "row",
+          gap: 8,
+          paddingVertical: 6,
+        }}
+      >
+        <Text
+          style={{
+            color: failed
+              ? theme.dangerColor
+              : completed
+                ? theme.primaryColor
+                : theme.mutedTextColor,
+            fontSize: 13,
+            fontWeight: "600",
+            width: 14,
+          }}
+        >
+          {failed ? "✕" : completed ? "✓" : "•"}
+        </Text>
+        <Text numberOfLines={2} style={[chatTextStyle(theme), { flex: 1 }]}>
+          {notice.title}
+        </Text>
+        <Text style={{ color: theme.mutedTextColor, fontSize: 12 }}>
+          {expanded ? "▾" : "▸"}
+        </Text>
+      </Pressable>
+      {expanded ? (
+        <View style={{ gap: 6, paddingBottom: 6, paddingLeft: 22, paddingRight: 8 }}>
+          {notice.fields.map((field, index) => (
+            <View key={index} style={{ gap: 2 }}>
+              <Text style={chatMetaTextStyle(theme)}>{field.label}</Text>
+              <Text
+                selectable
+                style={[
+                  chatMetaTextStyle(theme),
+                  { color: theme.textColor },
+                  field.code ? { fontFamily: "monospace" } : null,
+                ]}
+              >
+                {field.value}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /**
  * Native message row: identity, Markdown body (assistant), attachment names and
  * embedded A2UI surfaces. Mermaid and annotation selection stay web-only.
@@ -116,10 +188,17 @@ export function MessageBubble({
   locale,
 }: MessageBubbleProps): ReactNode {
   const theme = resolveChatTheme(themeOverride);
+  const commandCompletion = useMemo(
+    () => parseCommandCompletionNotice(message, locale),
+    [message, locale],
+  );
+  const artifacts = useMemo(() => parseArtifacts(message.artifacts), [message.artifacts]);
+  if (commandCompletion) {
+    return <CommandCompletionNativeCard notice={commandCompletion} style={style} theme={theme} />;
+  }
   const user = message.role === "USER";
   const body = messageBody(message);
   const attachments = attachmentLabels(message);
-  const artifacts = useMemo(() => parseArtifacts(message.artifacts), [message.artifacts]);
   return (
     <View
       style={[

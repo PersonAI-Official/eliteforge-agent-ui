@@ -1343,7 +1343,8 @@ export function ChatRuntimeWindow({
       presentationEpoch = acknowledgeCompletedTurn(result.session.sessionId, result.run.runId);
       if (result.run.status === "COMPLETED") {
         setLiveAguiEvents((current) => current.some((event) => (
-          isAguiExecutionTerminalEvent(event) && historyEventRunId(event) === result.run.runId
+          isAguiExecutionTerminalEvent(event)
+          && (historyEventRunId(event) === result.run.runId || event.runId === result.run.runId)
         )) ? current : [...current, {
           type: "RUN_FINISHED",
           threadId: activeSession.sessionId,

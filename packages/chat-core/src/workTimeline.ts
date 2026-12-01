@@ -208,7 +208,7 @@ export function buildTranscriptWorkTimeline(messages: ChatMessage[], presentatio
     }
   };
   for (const message of messages) {
-    if (message.role !== "ASSISTANT") continue;
+    if (message.role === "USER" && messageSenderIsHuman(message)) continue;
     const nativeId = message.history?.run?.id ?? message.runId ?? "";
     registerRun(nativeId, message.runId);
   }
@@ -236,7 +236,7 @@ export function buildTranscriptWorkTimeline(messages: ChatMessage[], presentatio
     if (message.role === "USER" && messageSenderIsHuman(message) && !message.interactionResponse) scope = message.messageId;
     scopeByMessage.set(message.messageId, scope);
     const nativeId = message.history?.run?.id ?? message.runId;
-    if (message.role !== "ASSISTANT" || !nativeId) continue;
+    if ((message.role === "USER" && messageSenderIsHuman(message)) || !nativeId) continue;
     const id = `${scope}:${nativeId}`;
     let group = groups.get(id);
     const segmentBoundaries = boundariesByNativeId.get(nativeId) ?? [];
@@ -344,9 +344,27 @@ export function buildTranscriptWorkTimeline(messages: ChatMessage[], presentatio
     const completed = segmentEndedBySteer || !pending && !interrupted && ((Boolean(terminal) && outcome?.type !== "interrupt") || historyComplete);
     const successful = completed && !segmentEndedBySteer && !interrupted && (terminal ? aguiEventType(terminal).toUpperCase() === "RUN_FINISHED"
       : group.messages.some(message => message.history?.run?.status === "Completed"));
-    const candidate = (message: ChatMessage) => Boolean(message.content.trim() || message.a2ui || parseArtifacts(message.artifacts) !== null || message.history?.message.structured != null);
+    const candidate = (message: ChatMessage) => message.role === "ASSISTANT"
+      && Boolean(message.content.trim() || message.a2ui || parseArtifacts(message.artifacts) !== null || message.history?.message.structured != null);
+    const settledSteeredFinal = () => {
+      if (!segmentEndedBySteer || interrupted) return undefined;
+      const last = group.messages.at(-1);
+      if (!last || !candidate(last)) return undefined;
+      if (last.phase !== "final_answer" && last.phase != null) return undefined;
+      if (last.history && (last.history.message.status !== "Completed" || last.history.tools.length > 0)) return undefined;
+      if (!group.events.length) return last;
+      const textStartIndex = group.events.findIndex(event =>
+        aguiEventType(event).toUpperCase() === "TEXT_MESSAGE_START" && "messageId" in event && event.messageId === last.messageId);
+      const textEnded = Boolean(last.history) || group.events.some(event =>
+        aguiEventType(event).toUpperCase() === "TEXT_MESSAGE_END" && "messageId" in event && event.messageId === last.messageId);
+      if (!textEnded) return undefined;
+      const lastToolIndex = group.events.reduce((latest, event, index) =>
+        aguiEventType(event).toUpperCase().startsWith("TOOL_CALL_") ? index : latest, -1);
+      return textStartIndex >= 0 && lastToolIndex < textStartIndex ? last : (last.history && lastToolIndex < 0 ? last : undefined);
+    };
     const final = successful ? [...group.messages].reverse().find(message => message.phase === "final_answer" && candidate(message))
-      ?? [...group.messages].reverse().find(message => message.phase == null && candidate(message)) : undefined;
+      ?? [...group.messages].reverse().find(message => message.phase == null && candidate(message))
+      : settledSteeredFinal();
 
     const run: TranscriptWorkRun = { id: group.id, runId: [...group.wireIds][0] ?? group.nativeId,
       events: group.events, messages: group.messages, completed, ...(waitingAtMs !== undefined ? { waitingAtMs } : {}), finalMessageId: final?.messageId,

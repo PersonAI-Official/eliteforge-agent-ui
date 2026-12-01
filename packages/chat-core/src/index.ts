@@ -11,6 +11,7 @@ export * from "./transcript";
 export * from "./runDiagnostic";
 export * from "./toolPresentation";
 export * from "./toolOperationDetails";
+export * from "./commandCompletion";
 export * from "./types";
 export * from "./window-state";
 

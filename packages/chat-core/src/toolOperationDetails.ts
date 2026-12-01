@@ -47,9 +47,14 @@ export function approvalCommandTexts(rawToolName: string, rawArgs: unknown): str
   });
 }
 
-/** Display-only projection of the requested operation. Never reads results,
- * logs, protocol status, timestamps, or the order of transcript events. */
-export function toolOperationDetails(rawToolName: string, rawArgs: unknown, locale?: string): ToolOperationDetails[] {
+/** Display-only projection of the requested operation. Only `command_exec_read`
+ * additionally projects the read stdout/stderr content from `rawResult`. */
+export function toolOperationDetails(
+  rawToolName: string,
+  rawArgs: unknown,
+  locale?: string,
+  rawResult?: unknown,
+): ToolOperationDetails[] {
   const unwrapped = unwrapGatewayToolCall(rawToolName, parseToolPayload(rawArgs) ?? rawArgs);
   const payload = parseToolPayload(unwrapped.args) ?? {};
   // Batch inputs retain their original order.
@@ -57,7 +62,7 @@ export function toolOperationDetails(rawToolName: string, rawArgs: unknown, loca
     && payload.items.length > 0 && payload.items.length <= 32) {
     return payload.items.map(item => describeOperation(unwrapped.toolName, parseToolPayload(item) ?? {}, locale));
   }
-  return [describeOperation(unwrapped.toolName, payload, locale)];
+  return [describeOperation(unwrapped.toolName, payload, locale, rawResult)];
 }
 
 /** Counts requested command invocations, not shell statements or result events. */
@@ -82,7 +87,45 @@ export function toolCommandCountLabel(rawToolName: string, rawArgs: unknown, loc
     : `Run ${count} command${count === 1 ? "" : "s"}`;
 }
 
-function describeOperation(toolName: string, payload: Record<string, unknown>, locale?: string): ToolOperationDetails {
+function isCommandReadTool(name: string): boolean {
+  return name === "command_exec_read" || name === "system_command_task_read";
+}
+
+function parseCommandReadOutput(rawResult: unknown): { stdout: string; stderr: string } | undefined {
+  const root = parseToolPayload(rawResult);
+  if (!root) return undefined;
+  const structured = parseToolPayload(root.structured);
+  let data: Record<string, unknown> = structured ?? root;
+  if (data.stdout === undefined && data.stderr === undefined && Array.isArray(root.content)) {
+    for (const entry of root.content) {
+      const block = parseToolPayload(entry);
+      if (block && String(block.type).toLowerCase() === "text" && typeof block.text === "string") {
+        const parsed = parseToolPayload(block.text);
+        if (parsed && (parsed.stdout !== undefined || parsed.stderr !== undefined)) {
+          data = parsed;
+          break;
+        }
+      }
+    }
+  }
+  if (data.stdout === undefined && data.stderr === undefined) return undefined;
+  const readStream = (stream: unknown): string => {
+    if (typeof stream === "string") return stream;
+    const object = parseToolPayload(stream);
+    return typeof object?.content === "string" ? object.content : "";
+  };
+  return {
+    stdout: readStream(data.stdout),
+    stderr: readStream(data.stderr),
+  };
+}
+
+function describeOperation(
+  toolName: string,
+  payload: Record<string, unknown>,
+  locale?: string,
+  rawResult?: unknown,
+): ToolOperationDetails {
   const zh = locale?.toLowerCase().startsWith("zh");
   const text = (chinese: string, english: string) => zh ? chinese : english;
   const name = toolName.toLowerCase().replace(/[.-]/g, "_");
@@ -103,6 +146,23 @@ function describeOperation(toolName: string, payload: Record<string, unknown>, l
     if (!command) {
       field("任务", "Task", ["taskId", "task_id", "terminalId", "terminal_id", "id"]);
       field("输入内容", "Input", ["data", "input", "text"], true);
+    }
+    if (isCommandReadTool(name)) {
+      const output = parseCommandReadOutput(rawResult);
+      if (output) {
+        const hasStdout = output.stdout.trim().length > 0;
+        const hasStderr = output.stderr.trim().length > 0;
+        if (hasStdout && hasStderr) {
+          add(text("标准输出", "Stdout"), output.stdout, true);
+          add(text("标准错误", "Stderr"), output.stderr, true);
+        } else if (hasStdout) {
+          add(text("输出内容", "Output"), output.stdout, true);
+        } else if (hasStderr) {
+          add(text("标准错误", "Stderr"), output.stderr, true);
+        } else {
+          add(text("输出内容", "Output"), text("暂无新输出", "No new output"));
+        }
+      }
     }
   } else if (fileTool) {
     field("路径", "Path", ["path", "file_path", "filePath", "paths", "file", "fileRef.path", "fileRef.name"], true);

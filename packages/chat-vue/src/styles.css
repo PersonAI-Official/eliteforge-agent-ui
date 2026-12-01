@@ -1034,13 +1034,26 @@
   background: var(--agent-ui-chat-surface-muted);
 }
 
+.ef-chat__tool-badge--done {
+  color: var(--agent-ui-chat-success-text);
+}
+
+.ef-chat__tool-badge--failed {
+  color: var(--agent-ui-chat-danger);
+}
+
+.ef-chat__tool-badge--partial {
+  color: var(--agent-ui-chat-warning, var(--color-warning, #d97706));
+}
+
 .ef-chat__tool-badge--nested {
   width: 20px;
   height: 20px;
 }
 
 .ef-chat__tool-badge--nested.ef-chat__tool-badge--done,
-.ef-chat__tool-badge--nested.ef-chat__tool-badge--failed {
+.ef-chat__tool-badge--nested.ef-chat__tool-badge--failed,
+.ef-chat__tool-badge--nested.ef-chat__tool-badge--partial {
   background: transparent;
 }
 
@@ -1147,10 +1160,31 @@
 }
 
 .ef-chat__tool-operation-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0 0 10px;
   font-size: 12px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.ef-chat__tool-operation-status {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ef-chat__tool-operation-status--done {
+  color: var(--agent-ui-chat-success-text);
+}
+
+.ef-chat__tool-operation-status--failed {
+  color: var(--agent-ui-chat-danger);
+}
+
+.ef-chat__tool-operation-error {
+  color: var(--agent-ui-chat-danger);
 }
 
 .ef-chat__tool-operation-fields {

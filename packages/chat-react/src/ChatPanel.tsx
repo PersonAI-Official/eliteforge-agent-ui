@@ -58,7 +58,10 @@ import {
   type ChatInputSuggestionLabels,
   describeDebugEvent,
   toolOperationDetails,
+  parseCommandCompletionNotice,
+  type CommandCompletionNotice,
   toolCommandCountLabel,
+  toolBatchOutcome,
   toolResultIsError,
   formatTime,
   detectToolPresentationLocale,
@@ -470,6 +473,83 @@ function CopyValueButton({
   );
 }
 
+function CommandCompletionCard({
+  messageId,
+  notice,
+}: {
+  messageId: string;
+  notice: CommandCompletionNotice;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const failed = notice.outcome === "failed";
+  const completed = notice.outcome === "completed";
+  return (
+    <div
+      className="ef-chat__tool-row ef-chat__tool-row--standalone"
+      data-message-id={messageId}
+      data-command-completion-task-id={notice.taskId}
+    >
+      <button
+        className="ef-chat__tool-toggle"
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span className="ef-chat__tool-toggle-main">
+          <span
+            className={cx(
+              "ef-chat__tool-badge ef-chat__tool-badge--standalone",
+              failed && "ef-chat__tool-badge--failed",
+              completed && "ef-chat__tool-badge--done",
+            )}
+          >
+            {failed ? (
+              <CircleX size={14} />
+            ) : completed ? (
+              <CheckCircle2 size={14} />
+            ) : (
+              <Terminal size={14} />
+            )}
+          </span>
+          <span className="ef-chat__tool-toggle-text">
+            <span className="ef-chat__tool-title-row">
+              <span className="ef-chat__tool-title">{notice.title}</span>
+            </span>
+          </span>
+        </span>
+        <span className="ef-chat__tool-chevron">
+          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        </span>
+      </button>
+      {expanded ? (
+        <div className="ef-chat__tool-body ef-chat__tool-body--standalone">
+          <div className="ef-chat__tool-sections">
+            <div className="ef-chat__tool-operations">
+              <section className="ef-chat__tool-operation">
+                <dl className="ef-chat__tool-operation-fields">
+                  {notice.fields.map((field, fieldIndex) => (
+                    <div key={fieldIndex}>
+                      <dt>{field.label}</dt>
+                      <dd>
+                        {field.code ? (
+                          <div className="ef-chat__tool-operation-code">
+                            <pre>{field.value}</pre>
+                            <CopyValueButton ariaLabel={field.copyLabel} title={field.copyLabel} value={field.value} />
+                          </div>
+                        ) : <p>{field.value}</p>}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ChatBubble({
   currentUserDisplayName,
   hideMessageIdentity = false,
@@ -518,6 +598,13 @@ function ChatBubble({
   const actorName = messageActorName(message, currentUserDisplayName);
   const senderAvatar = messageSenderAvatar(message);
   const artifacts = useMemo(() => parseArtifacts(message.artifacts), [message.artifacts]);
+  const commandCompletion = useMemo(
+    () => parseCommandCompletionNotice(message, locale),
+    [message, locale],
+  );
+  if (commandCompletion) {
+    return <CommandCompletionCard messageId={message.messageId} notice={commandCompletion} />;
+  }
   if (isUser && message.interactionResponse) {
     return <div className="ef-chat__message-entry ef-chat__message-entry--user"><InteractionReceipt message={message} actorName={actorName} hideMessageIdentity={hideMessageIdentity} /></div>;
   }
@@ -699,14 +786,24 @@ function ToolCard({
 }) {
   const partial = hasPendingBatchItems(card.result);
   const complete = card.ended || (!partial && Boolean(card.result));
-  const failed = !partial && (statusFailed || toolResultIsError(card.result));
+  const batchOutcome = useMemo(() => toolBatchOutcome(card.result), [card.result]);
+  const partialFailed = !partial && Boolean(batchOutcome?.partialFailed);
+  const failed = !partial && !partialFailed && (
+    batchOutcome ? (batchOutcome.allFailed || statusFailed) : (statusFailed || toolResultIsError(card.result))
+  );
   const running = card.started && !complete;
   const interactionInfo = interactionToolSummary(card.toolName, card.args);
   const toolCopy = { ...defaultToolWorkLabels, ...labels.tool };
   const presentationLocale = resolveToolCardLocale(labels, locale);
-  const operations = useMemo(() => toolOperationDetails(card.toolName, card.args, presentationLocale), [card.toolName, card.args, presentationLocale]);
+  const operations = useMemo(
+    () => toolOperationDetails(card.toolName, card.args, presentationLocale, card.result),
+    [card.toolName, card.args, presentationLocale, card.result],
+  );
   // Interaction forms own their details; other rows expand only for visible fields.
-  const expandable = interactionInfo === null && operations.some((operation) => operation.fields.length > 0);
+  const expandable = interactionInfo === null && (
+    operations.some((operation) => operation.fields.length > 0)
+    || Boolean(batchOutcome?.items.some((item) => item.failed && item.errorText))
+  );
   const ToolHeader = expandable ? "button" : "div";
   const commandCountLabel = toolCommandCountLabel(card.toolName, card.args, presentationLocale);
   // A host-provided name still wins unless it only echoes the raw tool id; the
@@ -750,18 +847,22 @@ function ToolCard({
               nested
                 ? cx(
                     "ef-chat__tool-badge--nested",
+                    partialFailed && "ef-chat__tool-badge--partial",
                     failed && "ef-chat__tool-badge--failed",
-                    complete && !failed && "ef-chat__tool-badge--done",
+                    complete && !failed && !partialFailed && "ef-chat__tool-badge--done",
                   )
                 : cx(
                     "ef-chat__tool-badge--standalone",
+                    partialFailed && "ef-chat__tool-badge--partial",
                     failed && "ef-chat__tool-badge--failed",
-                    complete && !failed && "ef-chat__tool-badge--done",
+                    complete && !failed && !partialFailed && "ef-chat__tool-badge--done",
                   ),
             )}
           >
             {nested && !complete ? (
               <span className={cx("ef-chat__tool-timeline-dot", running && "ef-chat__tool-timeline-dot--running")} aria-hidden="true" />
+            ) : partialFailed ? (
+              <CircleAlert size={14} />
             ) : failed ? (
               <CircleX size={14} />
             ) : complete ? (
@@ -800,10 +901,28 @@ function ToolCard({
         >
           <div className="ef-chat__tool-sections">
             <div className="ef-chat__tool-operations">
-                {operations.map((operation, index) => operation.fields.length ? (
+                {operations.map((operation, index) => {
+                  const itemOutcome = batchOutcome?.items.find((item) => item.index === index) ?? batchOutcome?.items[index];
+                  const hasFields = operation.fields.length > 0;
+                  const errorText = itemOutcome?.failed ? itemOutcome.errorText : undefined;
+                  if (!hasFields && !errorText && !itemOutcome?.failed) return null;
+                  const errorLabel = presentationLocale.toLowerCase().startsWith("zh") ? "错误" : "Error";
+                  return (
                   <section className="ef-chat__tool-operation" key={index} data-tool-operation-index={index}>
-                    {operations.length > 1 ? <p className="ef-chat__tool-operation-title">{index + 1}. {toolName}</p> : null}
-                    {operation.fields.length ? (
+                    {operations.length > 1 || itemOutcome ? (
+                      <p className="ef-chat__tool-operation-title">
+                        {itemOutcome ? (
+                          <span className={cx(
+                            "ef-chat__tool-operation-status",
+                            itemOutcome.failed ? "ef-chat__tool-operation-status--failed" : itemOutcome.status === "Completed" && "ef-chat__tool-operation-status--done",
+                          )}>
+                            {itemOutcome.failed ? <CircleX size={12} /> : itemOutcome.status === "Completed" ? <CheckCircle2 size={12} /> : null}
+                          </span>
+                        ) : null}
+                        <span>{operations.length > 1 ? `${index + 1}. ${toolName}` : toolName}</span>
+                      </p>
+                    ) : null}
+                    {hasFields || errorText ? (
                       <dl className="ef-chat__tool-operation-fields">
                         {operation.fields.map((field, fieldIndex) => (
                           <div key={fieldIndex}>
@@ -818,10 +937,17 @@ function ToolCard({
                             </dd>
                           </div>
                         ))}
+                        {errorText ? (
+                          <div>
+                            <dt>{errorLabel}</dt>
+                            <dd><p className="ef-chat__tool-operation-error">{errorText}</p></dd>
+                          </div>
+                        ) : null}
                       </dl>
                     ) : null}
                   </section>
-                ) : null)}
+                  );
+                })}
             </div>
           </div>
         </div>

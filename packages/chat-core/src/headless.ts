@@ -23,6 +23,7 @@ export * from "./historyWork";
 export * from "./workTimeline";
 export * from "./toolResults";
 export * from "./toolOperationDetails";
+export * from "./commandCompletion";
 export * from "./interactionSummary";
 export * from "./toolBatch";
 export * from "./errorPresentation";

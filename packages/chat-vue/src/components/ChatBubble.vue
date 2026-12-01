@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import InteractionReceipt from "./InteractionReceipt.vue";
-import { chatAnnotationTooltip, defaultChatAnnotationLabels, parseArtifacts, type ChatAnnotationLabels, type ChatAnnotation, type ChatArtifactAction, type ChatArtifactItem, type ChatArtifactLabels } from "@personai/agent-ui-chat-core";
+import { chatAnnotationTooltip, defaultChatAnnotationLabels, parseArtifacts, parseCommandCompletionNotice, type ChatAnnotationLabels, type ChatAnnotation, type ChatArtifactAction, type ChatArtifactItem, type ChatArtifactLabels } from "@personai/agent-ui-chat-core";
 import ChatA2UI from "./ChatA2UI.vue";
 import ChatArtifacts from "./ChatArtifacts.vue";
 import type { ChatA2uiActionHandler as ActionHandler, ChatA2uiSession } from "@personai/agent-ui-chat-core";
-import { Bot, Pencil, Trash2, UserRound } from "lucide-vue-next";
-import { computed } from "vue";
+import { Bot, CheckCircle2, ChevronDown, ChevronRight, CircleX, Pencil, Terminal, Trash2, UserRound } from "lucide-vue-next";
+import { computed, ref } from "vue";
 import { formatTime, messageActorName, messageSenderIsHuman, messageSenderAvatar } from "@personai/agent-ui-chat-core";
 import type { ChatMessage } from "@personai/agent-ui-chat-core";
 import { cx } from "../utils";
@@ -45,6 +45,8 @@ const actorName = computed(() =>
   messageActorName(props.message, props.currentUserDisplayName)
 );
 const artifacts = computed(() => parseArtifacts(props.message.artifacts));
+const commandCompletion = computed(() => parseCommandCompletionNotice(props.message, props.locale));
+const commandCompletionExpanded = ref(false);
 
 function handleArtifactAction(item: ChatArtifactItem, action: ChatArtifactAction) {
   return props.onArtifactAction?.(props.message, item, action);
@@ -56,7 +58,65 @@ function handleArtifactPreview(item: ChatArtifactItem) {
 </script>
 
 <template>
-  <InteractionReceipt v-if="isUser && message.interactionResponse" :message="message" :actor-name="actorName" :hide-message-identity="hideMessageIdentity" />
+  <div
+    v-if="commandCompletion"
+    class="ef-chat__tool-row ef-chat__tool-row--standalone"
+    :data-message-id="props.message.messageId"
+    :data-command-completion-task-id="commandCompletion.taskId"
+  >
+    <button
+      class="ef-chat__tool-toggle"
+      type="button"
+      :aria-expanded="commandCompletionExpanded"
+      @click="commandCompletionExpanded = !commandCompletionExpanded"
+    >
+      <span class="ef-chat__tool-toggle-main">
+        <span
+          :class="
+            cx(
+              'ef-chat__tool-badge ef-chat__tool-badge--standalone',
+              commandCompletion.outcome === 'failed' && 'ef-chat__tool-badge--failed',
+              commandCompletion.outcome === 'completed' && 'ef-chat__tool-badge--done',
+            )
+          "
+        >
+          <CircleX v-if="commandCompletion.outcome === 'failed'" :size="14" />
+          <CheckCircle2 v-else-if="commandCompletion.outcome === 'completed'" :size="14" />
+          <Terminal v-else :size="14" />
+        </span>
+        <span class="ef-chat__tool-toggle-text">
+          <span class="ef-chat__tool-title-row">
+            <span class="ef-chat__tool-title">{{ commandCompletion.title }}</span>
+          </span>
+        </span>
+      </span>
+      <span class="ef-chat__tool-chevron">
+        <ChevronDown v-if="commandCompletionExpanded" :size="14" />
+        <ChevronRight v-else :size="14" />
+      </span>
+    </button>
+    <div v-if="commandCompletionExpanded" class="ef-chat__tool-body ef-chat__tool-body--standalone">
+      <div class="ef-chat__tool-sections">
+        <div class="ef-chat__tool-operations">
+          <section class="ef-chat__tool-operation">
+            <dl class="ef-chat__tool-operation-fields">
+              <div v-for="(field, fieldIndex) in commandCompletion.fields" :key="fieldIndex">
+                <dt>{{ field.label }}</dt>
+                <dd>
+                  <div v-if="field.code" class="ef-chat__tool-operation-code">
+                    <pre>{{ field.value }}</pre>
+                    <CopyValueButton :ariaLabel="field.copyLabel" :title="field.copyLabel" :value="field.value" />
+                  </div>
+                  <p v-else>{{ field.value }}</p>
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+  <InteractionReceipt v-else-if="isUser && message.interactionResponse" :message="message" :actor-name="actorName" :hide-message-identity="hideMessageIdentity" />
   <div v-else :class="cx('ef-chat__message-entry', isUser && 'ef-chat__message-entry--user')">
   <article
     :class="cx('ef-chat__message', isUser && 'ef-chat__message--user', isSystemNotice && 'ef-chat__message--system')"

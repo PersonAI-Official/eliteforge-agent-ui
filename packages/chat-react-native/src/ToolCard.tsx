@@ -8,6 +8,7 @@ import {
   toolCompactLabel,
   toolDisplayName,
   toolOperationDetails,
+  toolBatchOutcome,
   toolResultIsError,
   type ChatWorkRailLabels,
 } from "@personai/agent-ui-chat-core/headless";
@@ -98,18 +99,24 @@ export function ToolCard({
     [toolName, args],
   );
   const operations = useMemo(
-    () => toolOperationDetails(toolName, args, presentationLocale),
-    [toolName, args, presentationLocale],
+    () => toolOperationDetails(toolName, args, presentationLocale, result),
+    [toolName, args, presentationLocale, result],
   );
-  const expandable =
-    interactionInfo === null &&
-    operations.some((operation) => operation.fields.length > 0);
   const partial = hasPendingBatchItems(result);
+  const batchOutcome = useMemo(() => toolBatchOutcome(result), [result]);
+  const partialFailed = !partial && Boolean(batchOutcome?.partialFailed);
   const failed =
-    !partial && (status === "Failed" || toolResultIsError(result));
+    !partial && !partialFailed && (
+      batchOutcome ? (batchOutcome.allFailed || status === "Failed") : (status === "Failed" || toolResultIsError(result))
+    );
   const running =
     status === "Running" || status === "Waiting" || status === "Pending";
   const complete = !running && !failed;
+  const expandable =
+    interactionInfo === null &&
+    (operations.some((operation) => operation.fields.length > 0) ||
+      Boolean(batchOutcome?.items.some((item) => item.failed && item.errorText)));
+  const errorLabel = presentationLocale.toLowerCase().startsWith("zh") ? "错误" : "Error";
 
   useEffect(() => {
     if (complete) setExpanded(false);
@@ -132,17 +139,19 @@ export function ToolCard({
       >
         <Text
           style={{
-            color: failed
-              ? theme.dangerColor
-              : complete
-                ? theme.primaryColor
-                : theme.mutedTextColor,
+            color: partialFailed
+              ? "#d97706"
+              : failed
+                ? theme.dangerColor
+                : complete
+                  ? theme.primaryColor
+                  : theme.mutedTextColor,
             fontSize: 13,
             fontWeight: "600",
             width: 14,
           }}
         >
-          {failed ? "✕" : complete ? "✓" : "•"}
+          {partialFailed ? "!" : failed ? "✕" : complete ? "✓" : "•"}
         </Text>
         <Text
           numberOfLines={2}
@@ -158,13 +167,36 @@ export function ToolCard({
       </Pressable>
       {expandable && expanded ? (
         <View style={{ gap: 6, paddingBottom: 6, paddingLeft: 22, paddingRight: 8 }}>
-          {operations.map((operation, operationIndex) =>
-            operation.fields.length ? (
+          {operations.map((operation, operationIndex) => {
+            const itemOutcome =
+              batchOutcome?.items.find((item) => item.index === operationIndex) ??
+              batchOutcome?.items[operationIndex];
+            const hasFields = operation.fields.length > 0;
+            const errorText = itemOutcome?.failed ? itemOutcome.errorText : undefined;
+            if (!hasFields && !errorText && !itemOutcome?.failed) return null;
+            return (
               <View key={operationIndex} style={{ gap: 6 }}>
-                {operations.length > 1 ? (
-                  <Text style={[chatMetaTextStyle(theme), { fontWeight: "600" }]}>
-                    {`${operationIndex + 1}. ${toolLabel}`}
-                  </Text>
+                {operations.length > 1 || itemOutcome ? (
+                  <View style={{ alignItems: "center", flexDirection: "row", gap: 6 }}>
+                    {itemOutcome ? (
+                      <Text
+                        style={{
+                          color: itemOutcome.failed
+                            ? theme.dangerColor
+                            : itemOutcome.status === "Completed"
+                              ? theme.primaryColor
+                              : theme.mutedTextColor,
+                          fontSize: 12,
+                          fontWeight: "600",
+                        }}
+                      >
+                        {itemOutcome.failed ? "✕" : itemOutcome.status === "Completed" ? "✓" : "•"}
+                      </Text>
+                    ) : null}
+                    <Text style={[chatMetaTextStyle(theme), { fontWeight: "600" }]}>
+                      {operations.length > 1 ? `${operationIndex + 1}. ${toolLabel}` : toolLabel}
+                    </Text>
+                  </View>
                 ) : null}
                 {operation.fields.map((field, fieldIndex) => (
                   <View key={fieldIndex} style={{ gap: 2 }}>
@@ -181,9 +213,20 @@ export function ToolCard({
                     </Text>
                   </View>
                 ))}
+                {errorText ? (
+                  <View style={{ gap: 2 }}>
+                    <Text style={chatMetaTextStyle(theme)}>{errorLabel}</Text>
+                    <Text
+                      selectable
+                      style={[chatMetaTextStyle(theme), { color: theme.dangerColor }]}
+                    >
+                      {errorText}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
-            ) : null,
-          )}
+            );
+          })}
         </View>
       ) : null}
     </View>
