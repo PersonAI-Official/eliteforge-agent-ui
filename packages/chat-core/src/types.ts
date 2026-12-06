@@ -332,6 +332,10 @@ export interface ChatWorkRailLabels {
   askedQuestions?: (count: number) => string;
   waitingForAnswer?: string;
   skipped?: string;
+  /** Accessible title for the run todo checklist. */
+  todoTitle?: string;
+  /** Compact progress label shown in collapsed work rails, e.g. "2/5 steps". */
+  todoSteps?: (completed: number, total: number) => string;
   tool?: Partial<ChatToolWorkLabels>;
 }
 

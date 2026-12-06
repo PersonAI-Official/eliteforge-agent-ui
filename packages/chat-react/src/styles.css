@@ -772,6 +772,20 @@
   white-space: pre-wrap;
 }
 
+.ef-chat__rail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.ef-chat__rail-header > .ef-chat__rail-summary {
+  width: auto;
+  justify-content: flex-start;
+  gap: 6px;
+}
+
 .ef-chat__rail-summary {
   display: flex;
   width: 100%;
@@ -1990,4 +2004,152 @@
   background: transparent;
   color: var(--agent-ui-chat-text-muted);
   padding-inline: 0;
+}
+
+.ef-chat__todo-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--agent-ui-control-radius, 6px);
+  background: transparent;
+  color: var(--agent-ui-chat-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.ef-chat__todo-summary:hover,
+.ef-chat__todo-summary--expanded {
+  background: var(--agent-ui-chat-hover);
+  color: var(--agent-ui-chat-text);
+}
+
+.ef-chat__todo-summary:focus-visible {
+  outline: 2px solid var(--agent-ui-chat-focus);
+  outline-offset: 2px;
+}
+
+.ef-chat__todo-ring {
+  flex: 0 0 auto;
+  display: block;
+}
+
+.ef-chat__todo-ring-track {
+  stroke: currentColor;
+  opacity: 0.25;
+}
+
+.ef-chat__todo-ring-fill {
+  stroke: currentColor;
+  transition: stroke-dashoffset 220ms ease;
+}
+
+.ef-chat__todo-ring--active {
+  color: var(--agent-ui-chat-primary);
+}
+
+.ef-chat__todo-ring-done {
+  flex: 0 0 auto;
+  color: var(--agent-ui-chat-text-muted);
+}
+
+.ef-chat__todo-card {
+  margin-top: 8px;
+  max-width: min(920px, 100%);
+  padding: 10px 12px;
+  border: 1px solid var(--agent-ui-chat-border);
+  border-radius: 10px;
+  background: var(--agent-ui-chat-surface);
+  color: var(--agent-ui-chat-text);
+}
+
+.ef-chat__todo-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--agent-ui-chat-border) 65%, transparent);
+  color: var(--agent-ui-chat-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ef-chat__todo-card-progress {
+  line-height: 1.3;
+}
+
+.ef-chat__todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ef-chat__todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--agent-ui-chat-text-muted);
+}
+
+.ef-chat__todo-item--in_progress {
+  color: var(--agent-ui-chat-text);
+  font-weight: 500;
+}
+
+.ef-chat__todo-item--completed {
+  color: var(--agent-ui-chat-text-muted);
+}
+
+.ef-chat__todo-item--cancelled {
+  color: var(--agent-ui-chat-text-muted);
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+
+.ef-chat__todo-item--failed {
+  color: var(--agent-ui-chat-danger);
+}
+
+.ef-chat__todo-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  color: var(--agent-ui-chat-text-muted);
+}
+
+.ef-chat__todo-item--in_progress .ef-chat__todo-icon {
+  color: var(--agent-ui-chat-primary);
+}
+
+.ef-chat__todo-item--failed .ef-chat__todo-icon {
+  color: var(--agent-ui-chat-danger);
+}
+
+.ef-chat__todo-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.ef-chat__todo-item--animated .ef-chat__todo-text {
+  animation: ef-chat-pulse var(--agent-ui-motion-pulse-duration, 1.6s) var(--agent-ui-motion-pulse-easing, ease-in-out) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-chat__todo-item--animated .ef-chat__todo-text {
+    animation: none;
+  }
 }

@@ -1,12 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ChevronDown, ChevronRight, CircleAlert, CircleX } from "lucide-vue-next";
-import { defaultHistoryLabels, historyWorkCompleted, type ChatMessage, type ChatWorkRailLabels, type ChatHistoryLabels } from "@personai/agent-ui-chat-core";
+import { defaultHistoryLabels, extractWorkTodosFromHistoryMessages, historyWorkCompleted, type ChatMessage, type ChatWorkRailLabels, type ChatHistoryLabels } from "@personai/agent-ui-chat-core";
 import StructuredMessageDetails from "./StructuredMessageDetails.vue";
+import WorkTodoCard from "./WorkTodoCard.vue";
+import WorkTodoSummaryButton from "./WorkTodoSummaryButton.vue";
 const props = defineProps<{ messages: ChatMessage[]; labels?: ChatWorkRailLabels; historyLabels?: ChatHistoryLabels; showReasoningCards?: boolean; locale?: string }>();
 const completed = computed(() => historyWorkCompleted(props.messages));
+const todoSummary = computed(() => extractWorkTodosFromHistoryMessages(props.messages));
 const expanded = ref(false);
-watch(completed, value => { if (value) expanded.value = false; });
+const todoExpanded = ref(false);
+watch(completed, value => {
+  if (value) {
+    expanded.value = false;
+    todoExpanded.value = false;
+  }
+});
 const summary = computed(() => {
   const runs = props.messages.flatMap(message => message.history?.run ? [message.history.run] : []);
   const starts = runs.map(run => run.startedAtMs);
@@ -26,9 +35,25 @@ const statusNotice = computed(() => {
 </script>
 <template>
   <section class="ef-chat__rail" :aria-label="labels?.ariaLabel ?? 'Agent work'" data-history-work>
-    <button class="ef-chat__rail-summary" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
-      {{ summary }}<ChevronDown v-if="expanded" :size="14" /><ChevronRight v-else :size="14" />
-    </button>
+    <div class="ef-chat__rail-header">
+      <button class="ef-chat__rail-summary" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
+        {{ summary }}<ChevronDown v-if="expanded" :size="14" /><ChevronRight v-else :size="14" />
+      </button>
+      <WorkTodoSummaryButton
+        v-if="completed && todoSummary"
+        :summary="todoSummary"
+        :expanded="todoExpanded"
+        :labels="labels"
+        :locale="locale"
+        @toggle="todoExpanded = !todoExpanded"
+      />
+    </div>
+    <WorkTodoCard
+      v-if="completed && todoSummary && todoExpanded"
+      :summary="todoSummary"
+      :labels="labels"
+      :locale="locale"
+    />
     <div v-if="statusNotice" class="ef-chat__run-notice" :class="{ 'ef-chat__run-notice--error': statusNotice.failed }" :role="statusNotice.failed ? 'alert' : 'status'">
       <CircleAlert v-if="statusNotice.failed" :size="16" aria-hidden="true" />
       <CircleX v-else :size="16" aria-hidden="true" />
@@ -37,5 +62,13 @@ const statusNotice = computed(() => {
     <div v-if="expanded" class="ef-chat__rail-stack">
       <StructuredMessageDetails v-for="message in messages" :key="message.messageId" :message="message" work-only :show-reasoning-cards="showReasoningCards" :labels="historyLabels" :locale="locale" />
     </div>
+    <WorkTodoCard
+      v-if="!completed && todoSummary"
+      :summary="todoSummary"
+      active
+      show-header
+      :labels="labels"
+      :locale="locale"
+    />
   </section>
 </template>

@@ -2,6 +2,7 @@ import { compactionBlockLabel } from "@personai/agent-ui-chat-core";
 import { InteractionReceipt } from "./InteractionReceipt";
 import { ChatUserInputGroup } from "./ChatUserInputGroup";
 import { ChatGoalIndicator, type ChatGoalIndicatorProps } from "./ChatGoalIndicator";
+import { WorkTodoCard, WorkTodoSummaryButton } from "./WorkTodoList";
 import { hasPendingBatchItems } from "@personai/agent-ui-chat-core";
 import { chatAnnotationsByMessage, chatAnnotationForHref, chatAnnotationTooltip, mountChatAnnotationSelection, mountChatAnnotationPreviews, openChatAnnotationEditor, defaultChatAnnotationLabels, type ChatAnnotationLabels, type ChatAnnotation } from "@personai/agent-ui-chat-core";
 import { Composer, type ComposerReactProps } from "@personai/agent-ui-composer-react";
@@ -50,6 +51,9 @@ import {
   buildTranscriptWorkTimeline,
   workTimelineElapsedMilliseconds,
   WorkElapsedClock,
+  extractWorkTodosFromAguiCards,
+  extractWorkTodosFromHistoryMessages,
+  extractWorkTodosFromTimelineItems,
   type TranscriptWorkRun,
   historyToolResult, historyBlockUrl,
   defaultHistoryLabels,
@@ -1190,7 +1194,14 @@ function StructuredMessageDetails({ message, workOnly = false, showReasoningCard
 function HistoryWorkRail({ messages, labels = defaultWorkRailLabels, historyLabels, showReasoningCards = true, locale }: { messages: ChatMessage[]; labels?: ChatWorkRailLabels; historyLabels: ChatHistoryLabels; showReasoningCards?: boolean; locale?: string }) {
   const completed = historyWorkCompleted(messages);
   const [expanded, setExpanded] = useState(false);
-  useEffect(() => { if (completed) setExpanded(false); }, [completed]);
+  const [todoExpanded, setTodoExpanded] = useState(false);
+  const todoSummary = useMemo(() => extractWorkTodosFromHistoryMessages(messages), [messages]);
+  useEffect(() => {
+    if (completed) {
+      setExpanded(false);
+      setTodoExpanded(false);
+    }
+  }, [completed]);
   const runs = messages.flatMap(message => message.history?.run ? [message.history.run] : []);
   const starts = runs.map(run => run.startedAtMs);
   const ends = runs.flatMap(run => run.finishedAtMs == null ? [] : [run.finishedAtMs]);
@@ -1200,12 +1211,29 @@ function HistoryWorkRail({ messages, labels = defaultWorkRailLabels, historyLabe
   const statusNotice = failed ? historyLabels.statuses.Failed : interrupted ? historyLabels.statuses.Interrupted : null;
   const summary = completed ? labels.workedFor(duration) : labels.workingFor(duration);
   return <section className="ef-chat__rail" aria-label={labels.ariaLabel} data-history-work>
-    <button className="ef-chat__rail-summary" type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{summary}{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
+    <div className="ef-chat__rail-header">
+      <button className="ef-chat__rail-summary" type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{summary}{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
+      {completed && todoSummary ? (
+        <WorkTodoSummaryButton
+          summary={todoSummary}
+          expanded={todoExpanded}
+          onToggle={() => setTodoExpanded((value) => !value)}
+          labels={labels}
+          locale={locale}
+        />
+      ) : null}
+    </div>
+    {completed && todoSummary && todoExpanded ? (
+      <WorkTodoCard summary={todoSummary} labels={labels} locale={locale} />
+    ) : null}
     {statusNotice ? <div className={cx("ef-chat__run-notice", failed && "ef-chat__run-notice--error")} role={failed ? "alert" : "status"}>
       {failed ? <CircleAlert aria-hidden="true" size={16} /> : <CircleX aria-hidden="true" size={16} />}
       <div className="ef-chat__run-notice-content"><div className="ef-chat__run-notice-title">{statusNotice}</div></div>
     </div> : null}
     {expanded ? <div className="ef-chat__rail-stack">{messages.map(message => <StructuredMessageDetails key={message.messageId} message={message} workOnly showReasoningCards={showReasoningCards} labels={labels} historyLabels={historyLabels} locale={locale} />)}</div> : null}
+    {!completed && todoSummary ? (
+      <WorkTodoCard summary={todoSummary} active showHeader labels={labels} locale={locale} />
+    ) : null}
   </section>;
 }
 
@@ -1247,6 +1275,12 @@ function AguiRunWorkRail({
   const userCards = useMemo<AguiUserWorkCard[]>(() => buildAguiUserWorkCards(events)
     .filter(card => showReasoningCards || card.kind !== "reasoning"), [events, showReasoningCards]);
   const visibleTimelineItems = useMemo(() => timeline?.items.filter(item => showReasoningCards || item.kind !== "reasoning") ?? [], [timeline, showReasoningCards]);
+  const todoSummary = useMemo(
+    () => timeline
+      ? extractWorkTodosFromTimelineItems(timeline.items)
+      : extractWorkTodosFromAguiCards(userCards),
+    [timeline, userCards],
+  );
   const matchingUserInputRequests = useMemo(() => {
     const runCodes = new Set(events.map((event) => aguiEventRunId(event)));
     return userInputRequests.filter((request) => (
@@ -1283,6 +1317,7 @@ function AguiRunWorkRail({
   const completed = timeline?.completed ?? (historyCovered || Boolean(displayedTerminalSummary) && !pendingUserInputRequest);
   const waiting = timeline?.waitingAtMs !== undefined || Boolean(pendingUserInputRequest);
   const [expanded, setExpanded] = useState(!completed);
+  const [todoExpanded, setTodoExpanded] = useState(false);
   const clockId = timeline?.id ?? messageId ?? aguiEventRunId(events[0] ?? {});
   // The identity, not a new event array, owns the clock's lifetime and history seed.
   const clock = useMemo(() => new WorkElapsedClock(timeline
@@ -1303,6 +1338,7 @@ function AguiRunWorkRail({
 
   useEffect(() => {
     setExpanded(!completed);
+    if (completed) setTodoExpanded(false);
   }, [completed]);
 
   if (!timeline && historyCovered && !debugEvents.length) return notices.length
@@ -1333,17 +1369,31 @@ function AguiRunWorkRail({
   );
   return (
     <section className="ef-chat__rail" aria-label={labels.ariaLabel}>
-      {hasDetails ? (
-        <button
-          className="ef-chat__rail-summary"
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
-        >
-          {summaryContent}
-          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        </button>
-      ) : <div className="ef-chat__rail-summary ef-chat__rail-summary--static">{summaryContent}</div>}
+      <div className="ef-chat__rail-header">
+        {hasDetails ? (
+          <button
+            className="ef-chat__rail-summary"
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {summaryContent}
+            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+        ) : <div className="ef-chat__rail-summary ef-chat__rail-summary--static">{summaryContent}</div>}
+        {completed && todoSummary ? (
+          <WorkTodoSummaryButton
+            summary={todoSummary}
+            expanded={todoExpanded}
+            onToggle={() => setTodoExpanded((value) => !value)}
+            labels={labels}
+            locale={locale}
+          />
+        ) : null}
+      </div>
+      {completed && todoSummary && todoExpanded ? (
+        <WorkTodoCard summary={todoSummary} labels={labels} locale={locale} />
+      ) : null}
       <AguiRunStatus notices={notices} labels={labels} renderRunNoticeExtra={renderRunNoticeExtra} />
       {historyStatusNotice ? <div className={cx("ef-chat__run-notice", historyFailure && "ef-chat__run-notice--error")} role={historyFailure ? "alert" : "status"}>
         {historyFailure ? <CircleAlert aria-hidden="true" size={16} /> : <CircleX aria-hidden="true" size={16} />}
@@ -1398,6 +1448,15 @@ function AguiRunWorkRail({
             </section>
           ) : null}
         </div>
+      ) : null}
+      {!completed && todoSummary ? (
+        <WorkTodoCard
+          summary={todoSummary}
+          active={!waiting && !presentationClosedWithoutOutcome}
+          showHeader
+          labels={labels}
+          locale={locale}
+        />
       ) : null}
       {!completed && !waiting && !presentationClosedWithoutOutcome ? <div className="ef-chat__rail-current ef-chat__rail-current--working" role="status">
         <Bot className="ef-chat__rail-current-icon" size={15} aria-hidden="true" />

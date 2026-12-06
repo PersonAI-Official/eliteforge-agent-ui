@@ -16,11 +16,15 @@ import {
   workTimelineElapsedMilliseconds,
   WorkElapsedClock,
   aguiEventRunId,
+  extractWorkTodosFromAguiCards,
+  extractWorkTodosFromTimelineItems,
 } from "@personai/agent-ui-chat-core";
 import ReasoningCard from "./ReasoningCard.vue";
 import ToolGroupCard from "./ToolGroupCard.vue";
 import ToolCard from "./ToolCard.vue";
 import AguiRunNotices from "./AguiRunNotices.vue";
+import WorkTodoCard from "./WorkTodoCard.vue";
+import WorkTodoSummaryButton from "./WorkTodoSummaryButton.vue";
 
 const props = withDefaults(defineProps<{
   historyCovered?: boolean;
@@ -81,9 +85,13 @@ const pendingUserInputRequest = computed(() => matchingUserInputRequests.value.f
 ));
 const visibleUserCards = computed(() => userCards.value.filter(card => props.showReasoningCards !== false || card.kind !== "reasoning"));
 const visibleTimelineItems = computed(() => props.timeline?.items.filter(item => props.showReasoningCards !== false || item.kind !== "reasoning") ?? []);
+const todoSummary = computed(() => props.timeline
+  ? extractWorkTodosFromTimelineItems(props.timeline.items)
+  : extractWorkTodosFromAguiCards(userCards.value));
 const reasoningEffort = computed(() => aguiReasoningEffort(props.events));
 const terminalEvent = computed(() => props.timeline?.completed ?? (props.historyCovered || isAguiRunTerminal(props.events) && !pendingUserInputRequest.value));
 const expanded = ref(!terminalEvent.value);
+const todoExpanded = ref(false);
 const hasDetails = computed(() => (props.timeline ? visibleTimelineItems.value.length > 0 : visibleUserCards.value.length > 0) || props.debugEvents.length > 0);
 const elapsed = ref(0);
 const labels = computed(() => props.labels ?? defaultLabels);
@@ -123,7 +131,10 @@ watch([workIdentity, terminalEvent, waiting], ([identity, completed, isWaiting])
   if (completed || isWaiting) return;
   timer = setInterval(() => { elapsed.value = clock!.elapsed(); }, 1_000);
 }, { immediate: true });
-watch(terminalEvent, completed => { expanded.value = !completed; });
+watch(terminalEvent, completed => {
+  expanded.value = !completed;
+  if (completed) todoExpanded.value = false;
+});
 
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer);
@@ -136,21 +147,37 @@ onBeforeUnmount(() => {
     :aria-label="labels.ariaLabel"
     class="ef-chat__rail"
   >
-    <button
-      v-if="hasDetails"
-      :aria-expanded="expanded"
-      class="ef-chat__rail-summary"
-      type="button"
-      @click="expanded = !expanded"
-    >
-      <span class="ef-chat__rail-summary-label">
-        {{ summary }}
-        <span v-if="reasoningEffort"> · {{ reasoningEffort }}</span>
-      </span>
-      <ChevronDown v-if="expanded" :size="14" />
-      <ChevronRight v-else :size="14" />
-    </button>
-    <div v-else class="ef-chat__rail-summary ef-chat__rail-summary--static">{{ summary }}</div>
+    <div class="ef-chat__rail-header">
+      <button
+        v-if="hasDetails"
+        :aria-expanded="expanded"
+        class="ef-chat__rail-summary"
+        type="button"
+        @click="expanded = !expanded"
+      >
+        <span class="ef-chat__rail-summary-label">
+          {{ summary }}
+          <span v-if="reasoningEffort"> · {{ reasoningEffort }}</span>
+        </span>
+        <ChevronDown v-if="expanded" :size="14" />
+        <ChevronRight v-else :size="14" />
+      </button>
+      <div v-else class="ef-chat__rail-summary ef-chat__rail-summary--static">{{ summary }}</div>
+      <WorkTodoSummaryButton
+        v-if="terminalEvent && todoSummary"
+        :summary="todoSummary"
+        :expanded="todoExpanded"
+        :labels="labels"
+        :locale="props.locale"
+        @toggle="todoExpanded = !todoExpanded"
+      />
+    </div>
+    <WorkTodoCard
+      v-if="terminalEvent && todoSummary && todoExpanded"
+      :summary="todoSummary"
+      :labels="labels"
+      :locale="props.locale"
+    />
     <AguiRunNotices :events="props.events" :messages="props.timeline?.messages" :labels="labels" />
     <div v-if="historyStatusNotice" class="ef-chat__run-notice" :class="{ 'ef-chat__run-notice--error': historyStatusNotice.failed }" :role="historyStatusNotice.failed ? 'alert' : 'status'">
       <CircleAlert v-if="historyStatusNotice.failed" :size="16" aria-hidden="true" />
@@ -203,6 +230,14 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
+    <WorkTodoCard
+      v-if="!terminalEvent && todoSummary"
+      :summary="todoSummary"
+      :active="!waiting"
+      show-header
+      :labels="labels"
+      :locale="props.locale"
+    />
     <div v-if="!waiting && !terminalEvent" class="ef-chat__rail-current ef-chat__rail-current--working" role="status">
       <Bot class="ef-chat__rail-current-icon" :size="15" aria-hidden="true" />
       <span class="ef-chat__rail-current-text">{{ labels.working ?? (/^[\u3400-\u9fff]/.test(labels.thinking) ? '工作中' : 'Working') }}</span>
