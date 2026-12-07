@@ -66,6 +66,7 @@ import {
   type AsyncTaskNotice,
   toolCommandCountLabel,
   toolBatchOutcome,
+  toolResultErrorText,
   toolResultIsError,
   formatTime,
   detectToolPresentationLocale,
@@ -808,10 +809,15 @@ function ToolCard({
     () => toolOperationDetails(card.toolName, card.args, presentationLocale, card.result),
     [card.toolName, card.args, presentationLocale, card.result],
   );
+  const topLevelErrorText = useMemo(
+    () => !batchOutcome && failed ? toolResultErrorText(card.result, { requireErrorFlag: !statusFailed }) : undefined,
+    [batchOutcome, card.result, failed, statusFailed],
+  );
   // Interaction forms own their details; other rows expand only for visible fields.
   const expandable = interactionInfo === null && (
     operations.some((operation) => operation.fields.length > 0)
     || Boolean(batchOutcome?.items.some((item) => item.failed && item.errorText))
+    || Boolean(topLevelErrorText)
   );
   const ToolHeader = expandable ? "button" : "div";
   const commandCountLabel = toolCommandCountLabel(card.toolName, card.args, presentationLocale);
@@ -913,7 +919,9 @@ function ToolCard({
                 {operations.map((operation, index) => {
                   const itemOutcome = batchOutcome?.items.find((item) => item.index === index) ?? batchOutcome?.items[index];
                   const hasFields = operation.fields.length > 0;
-                  const errorText = itemOutcome?.failed ? itemOutcome.errorText : undefined;
+                  const errorText = itemOutcome
+                    ? (itemOutcome.failed ? itemOutcome.errorText : undefined)
+                    : (index === 0 ? topLevelErrorText : undefined);
                   if (!hasFields && !errorText && !itemOutcome?.failed) return null;
                   const errorLabel = presentationLocale.toLowerCase().startsWith("zh") ? "错误" : "Error";
                   return (

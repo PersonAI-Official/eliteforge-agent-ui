@@ -9,7 +9,7 @@ import { CONTEXT_COMPACTION_STEP, historyEventRunId, type SessionHistory } from 
 import { metadataRecordWith } from "./eventMetadata";
 import { parseChatRunDiagnostic } from "./runDiagnostic";
 import { parseCompactionBlocks, type ChatCompactionBlock } from "./compaction";
-import { parseToolPayload, presentToolCall, unwrapGatewayToolCall } from "./toolPresentation";
+import { isValidToolIdentifier, parseToolPayload, presentToolCall, unwrapGatewayToolCall } from "./toolPresentation";
 import type {
   ChatAguiStreamEvent,
   ChatDebugOptions,
@@ -579,6 +579,10 @@ export function toolCompactLabel(rawToolName: string, rawArgs: unknown, displayN
   const label = hostName && !isRawToolNameOverride(rawToolName, hostName, rawArgs)
     ? hostName
     : presentation.title;
+  const { toolName: unwrappedName } = unwrapGatewayToolCall(typeof rawToolName === "string" ? rawToolName : "", rawArgs);
+  if (unwrappedName.trim().toLowerCase() === "tool_execute" || !isValidToolIdentifier(unwrappedName)) {
+    return label;
+  }
   const subject = presentation.subject;
   if (!subject || label.includes(subject)) return label;
   return `${label} ${subject}`;

@@ -53,6 +53,7 @@ export const DOMAIN_NOUNS: Record<string, string> = {
   bash: "command",
   fs: "file",
   search: "content",
+  web: "web",
   terminal: "terminal",
   git: "git",
   app: "app",
@@ -233,8 +234,7 @@ export const TOOL_OVERRIDES: ToolPresentationOverride[] = [
   },
   {
     match: "tool_execute",
-    titleKey: "tool.title.exec.tool",
-    subjectKeys: ["tool"],
+    titleKey: "tool.title.unknownTarget",
     nounKey: "tool",
     verbKey: "exec",
   },
@@ -463,6 +463,8 @@ export const MESSAGES: Record<ToolPresentationLocale, Record<string, string>> = 
     "tool.title.create.app": "创建应用 {subject}",
     "tool.title.search.tool": "搜索工具 {subject}",
     "tool.title.exec.tool": "执行工具 {subject}",
+    "tool.title.unknownTarget": "工具调用（目标工具未知）",
+    "tool.title.invalid": "无效工具调用",
     "tool.title.ask.user": "询问用户",
     "tool.title.spawn.agent": "分派子代理 {subject}",
     "tool.title.diff.git": "对比 Git 变更 {subject}",
@@ -570,6 +572,8 @@ export const MESSAGES: Record<ToolPresentationLocale, Record<string, string>> = 
     "tool.title.create.app": "Create app {subject}",
     "tool.title.search.tool": "Search tools {subject}",
     "tool.title.exec.tool": "Run tool {subject}",
+    "tool.title.unknownTarget": "Tool call (target unknown)",
+    "tool.title.invalid": "Invalid tool call",
     "tool.title.ask.user": "Ask the user",
     "tool.title.spawn.agent": "Dispatch subagent {subject}",
     "tool.title.diff.git": "Diff Git changes {subject}",
@@ -635,6 +639,19 @@ export function detectToolPresentationLocale(
   return /[\u3400-\u9fff]/.test(sample) ? "zh-CN" : "en-US";
 }
 
+const maxToolIdentifierLength = 96;
+
+/**
+ * True when `value` looks like a valid tool call identifier rather than a JSON
+ * payload, whitespace-separated phrase, or oversized/malformed string.
+ */
+export function isValidToolIdentifier(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > maxToolIdentifierLength) return false;
+  return /^[A-Za-z0-9_.:/-]+$/.test(trimmed);
+}
+
 export function presentToolCall(
   rawToolName: string,
   rawArgs?: unknown,
@@ -644,12 +661,25 @@ export function presentToolCall(
   const messages = localeMessages(normalizeToolPresentationLocale(options?.locale), options?.overrides);
   const { toolName, args } = unwrapGatewayToolCall(typeof rawToolName === "string" ? rawToolName : "", rawArgs);
   const name = toolName.trim();
+  const invalidTitle = messages["tool.title.invalid"] ?? "Invalid tool call";
+  if (!isValidToolIdentifier(name)) {
+    return { title: invalidTitle, rawToolName: name };
+  }
+  if (name.toLowerCase() === "tool_execute") {
+    return {
+      title: messages["tool.title.unknownTarget"] ?? "Tool call (target unknown)",
+      nounKey: "tool",
+      verbKey: "exec",
+      rawToolName: name,
+    };
+  }
   const payload = parseToolPayload(args);
   if (payload && Object.keys(payload).length === 1 && Array.isArray(payload.items)
     && payload.items.length > 0 && payload.items.length <= 32) {
     const count = payload.items.length;
     if (count === 1) return presentToolCall(name, payload.items[0], options);
     const base = presentToolCall(name, undefined, options);
+    if (base.title === invalidTitle) return base;
     const subjects = payload.items.slice(0,3).map(item=>presentToolCall(name,item,options).subject).filter(Boolean);
     const summary = [...new Set(subjects)].join(", ");
     const title = summary ? `${base.title} ${summary}${count > 3 ? "…" : ""}` : base.title;
@@ -699,11 +729,10 @@ export function presentToolCall(
     };
   }
 
-  // Missing noun or verb: localized generic action + humanized readable phrase
-  // (plus the parsed subject when the arguments expose one).
+  // Unrecognized / unregistered tool names stay clearly marked as invalid
+  // instead of leaking raw or humanized identifiers into the title.
   return {
-    title: renderTemplate(messages["tool.title.fallback"] ?? "", { name: humanizeToolName(name), subject }),
-    subject: subject || undefined,
+    title: invalidTitle,
     nounKey,
     verbKey,
     rawToolName: name,

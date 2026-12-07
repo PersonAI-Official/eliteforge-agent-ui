@@ -16,6 +16,7 @@ import {
   toolCompactLabel,
   toolDisplayName,
   toolBatchOutcome,
+  toolResultErrorText,
   toolResultIsError,
   detectToolPresentationLocale,
   type ChatWorkRailLabels,
@@ -57,14 +58,24 @@ const presentationLocale = computed(() => detectToolPresentationLocale(props.loc
   props.labels?.responding,
 ]));
 const operations = computed(() => toolOperationDetails(props.card.toolName, props.card.args, presentationLocale.value, props.card.result));
+const topLevelErrorText = computed(() => (
+  !batchOutcome.value && failed.value
+    ? toolResultErrorText(props.card.result, { requireErrorFlag: !props.statusFailed })
+    : undefined
+));
 // Interaction forms own their details; other rows expand only for visible fields.
 const expandable = computed(() => interactionInfo.value === null && (
   operations.value.some((operation) => operation.fields.length > 0)
   || Boolean(batchOutcome.value?.items.some((item) => item.failed && item.errorText))
+  || Boolean(topLevelErrorText.value)
 ));
 const errorLabel = computed(() => presentationLocale.value.toLowerCase().startsWith("zh") ? "错误" : "Error");
 function operationOutcome(index: number) {
   return batchOutcome.value?.items.find((item) => item.index === index) ?? batchOutcome.value?.items[index];
+}
+function operationErrorText(index: number) {
+  const outcome = operationOutcome(index);
+  return outcome ? (outcome.failed ? outcome.errorText : undefined) : (index === 0 ? topLevelErrorText.value : undefined);
 }
 const commandCountLabel = computed(() => toolCommandCountLabel(props.card.toolName, props.card.args, presentationLocale.value));
 const toolCopy = computed(() => ({
@@ -201,7 +212,7 @@ function subagentDispatchedLabel(name: string) {
       <div class="ef-chat__tool-sections">
         <div class="ef-chat__tool-operations">
           <template v-for="(operation, index) in operations" :key="index">
-          <section v-if="operation.fields.length || operationOutcome(index)?.failed" class="ef-chat__tool-operation" :data-tool-operation-index="index">
+          <section v-if="operation.fields.length || operationErrorText(index) || operationOutcome(index)?.failed" class="ef-chat__tool-operation" :data-tool-operation-index="index">
             <p v-if="operations.length > 1 || operationOutcome(index)" class="ef-chat__tool-operation-title">
               <span
                 v-if="operationOutcome(index)"
@@ -215,7 +226,7 @@ function subagentDispatchedLabel(name: string) {
               </span>
               <span>{{ operations.length > 1 ? `${index + 1}. ${toolName}` : toolName }}</span>
             </p>
-            <dl v-if="operation.fields.length || (operationOutcome(index)?.failed && operationOutcome(index)?.errorText)" class="ef-chat__tool-operation-fields">
+            <dl v-if="operation.fields.length || operationErrorText(index)" class="ef-chat__tool-operation-fields">
               <div v-for="(field, fieldIndex) in operation.fields" :key="fieldIndex">
                 <dt>{{ field.label }}</dt>
                 <dd>
@@ -226,9 +237,9 @@ function subagentDispatchedLabel(name: string) {
                   <p v-else>{{ field.value }}</p>
                 </dd>
               </div>
-              <div v-if="operationOutcome(index)?.failed && operationOutcome(index)?.errorText">
+              <div v-if="operationErrorText(index)">
                 <dt>{{ errorLabel }}</dt>
-                <dd><p class="ef-chat__tool-operation-error">{{ operationOutcome(index)?.errorText }}</p></dd>
+                <dd><p class="ef-chat__tool-operation-error">{{ operationErrorText(index) }}</p></dd>
               </div>
             </dl>
           </section>

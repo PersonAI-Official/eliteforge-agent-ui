@@ -9,6 +9,7 @@ import {
   toolDisplayName,
   toolOperationDetails,
   toolBatchOutcome,
+  toolResultErrorText,
   toolResultIsError,
   type ChatWorkRailLabels,
 } from "@personai/agent-ui-chat-core/headless";
@@ -146,10 +147,15 @@ export function ToolCard({
     ? toolLabel
     : toolCompactLabel(toolName, args, resolvedToolName, presentationLocale);
   const title = commandCountLabel ?? (nested || (compact && nestedToolLabel !== resolvedToolName) ? nestedToolLabel : toolLabel);
+  const topLevelErrorText = useMemo(
+    () => !batchOutcome && failed ? toolResultErrorText(result, { requireErrorFlag: status !== "Failed" && !statusFailed }) : undefined,
+    [batchOutcome, failed, result, status, statusFailed],
+  );
   const expandable =
     interactionInfo === null &&
     (operations.some((operation) => operation.fields.length > 0) ||
-      Boolean(batchOutcome?.items.some((item) => item.failed && item.errorText)));
+      Boolean(batchOutcome?.items.some((item) => item.failed && item.errorText)) ||
+      Boolean(topLevelErrorText));
   const errorLabel = presentationLocale.toLowerCase().startsWith("zh") ? "错误" : "Error";
 
   useEffect(() => {
@@ -209,7 +215,9 @@ export function ToolCard({
               batchOutcome?.items.find((item) => item.index === operationIndex) ??
               batchOutcome?.items[operationIndex];
             const hasFields = operation.fields.length > 0;
-            const errorText = itemOutcome?.failed ? itemOutcome.errorText : undefined;
+            const errorText = itemOutcome
+              ? (itemOutcome.failed ? itemOutcome.errorText : undefined)
+              : (operationIndex === 0 ? topLevelErrorText : undefined);
             if (!hasFields && !errorText && !itemOutcome?.failed) return null;
             return (
               <View key={operationIndex} style={{ gap: 6 }}>

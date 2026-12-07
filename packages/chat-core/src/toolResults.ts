@@ -15,6 +15,81 @@ export function toolResultIsError(raw: string): boolean {
   }
 }
 
+const maxToolErrorLength = 500;
+
+function trimErrorText(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > maxToolErrorLength
+    ? `${trimmed.slice(0, maxToolErrorLength - 1)}…`
+    : trimmed;
+}
+
+function extractErrorFromText(text: string): string | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    const data = object(parsed);
+    const candidate = data.error ?? data.message ?? data.detail;
+    if (typeof candidate === "string" && candidate.trim()) {
+      return trimErrorText(candidate);
+    }
+  } catch {
+    // Plain-text error message.
+  }
+  return trimErrorText(trimmed);
+}
+
+/**
+ * Extracts a concise top-level error message for a failed non-batch tool call.
+ * Batch failures are surfaced per-item via `toolBatchOutcome`.
+ */
+export function toolResultErrorText(
+  raw: string,
+  options?: { requireErrorFlag?: boolean },
+): string | undefined {
+  if (!raw) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return options?.requireErrorFlag === false ? trimErrorText(raw) : undefined;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+  const root = parsed as Record<string, unknown>;
+  if (options?.requireErrorFlag !== false && root.isError !== true) return undefined;
+  if (parseToolBatchResult(root.structured ?? root)) return undefined;
+
+  if (Array.isArray(root.content)) {
+    for (const entry of root.content) {
+      const block = object(entry);
+      if (String(block.type).toLowerCase() === "text" && typeof block.text === "string") {
+        const extracted = extractErrorFromText(block.text);
+        if (extracted) return extracted;
+      }
+    }
+  }
+  if (typeof root.structured === "string") {
+    const extracted = extractErrorFromText(root.structured);
+    if (extracted) return extracted;
+  }
+  const structured = object(root.structured);
+  for (const key of ["error", "message", "detail"]) {
+    if (typeof structured[key] === "string") {
+      const extracted = trimErrorText(structured[key]);
+      if (extracted) return extracted;
+    }
+  }
+  for (const key of ["error", "message"]) {
+    if (typeof root[key] === "string") {
+      const extracted = trimErrorText(root[key]);
+      if (extracted) return extracted;
+    }
+  }
+  return undefined;
+}
+
 export interface ToolBatchItemOutcome {
   index: number;
   status: ToolBatchStatus;
