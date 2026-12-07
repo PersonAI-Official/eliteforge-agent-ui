@@ -38,6 +38,12 @@ export interface ToolCardProps {
   locale?: string;
   /** Optional host labels, matching the Web `ChatWorkRailLabels` contract. */
   labels?: ChatWorkRailLabels;
+  nested?: boolean;
+  compact?: boolean;
+  statusLabel?: string;
+  statusFailed?: boolean;
+  subagentName?: string;
+  toolCallId?: string;
   defaultExpanded?: boolean;
   theme?: Partial<ChatReactNativeTheme>;
   style?: ChatStyle;
@@ -62,6 +68,14 @@ function statusLabel(status: string): string {
   }
 }
 
+function subagentDispatchedLabel(name: string, labels?: ChatWorkRailLabels): string {
+  if (labels?.tool?.subagentDispatched) return labels.tool.subagentDispatched(name);
+  const chinese = /[\u3400-\u9fff]/.test(
+    [labels?.ariaLabel, labels?.thinking, labels?.preparing, labels?.responding].filter(Boolean).join(" "),
+  );
+  return chinese ? (name ? `已派发 ${name} 子代理` : "已派发子代理") : (name ? `Dispatched ${name} subagent` : "Subagent dispatched");
+}
+
 /** Collapsible native tool row. Mirrors the Web work rail: a concise tool
  * title, a status glyph and the requested operation fields on demand. Raw
  * argument/result JSON is never rendered. */
@@ -72,6 +86,12 @@ export function ToolCard({
   status = "Completed",
   locale,
   labels,
+  nested = false,
+  compact = false,
+  statusLabel: explicitStatusLabel,
+  statusFailed = false,
+  subagentName,
+  toolCallId = "",
   defaultExpanded = false,
   theme: themeOverride,
   style,
@@ -84,8 +104,9 @@ export function ToolCard({
     labels?.preparing,
     labels?.responding,
   ]);
-  const hostToolName = labels?.tool?.resolveName?.(toolName, args);
-  const toolLabel = hostToolName
+  const toolCopy = labels?.tool;
+  const hostToolName = toolCopy?.resolveName?.(toolName, args);
+  const resolvedToolName = hostToolName
     ? toolCompactLabel(toolName, args, hostToolName, presentationLocale)
     : toolDisplayName(toolName, args, undefined, presentationLocale);
   const commandCountLabel = toolCommandCountLabel(
@@ -93,7 +114,6 @@ export function ToolCard({
     args,
     presentationLocale,
   );
-  const title = commandCountLabel ?? toolLabel;
   const interactionInfo = useMemo(
     () => interactionToolSummary(toolName, args),
     [toolName, args],
@@ -107,11 +127,25 @@ export function ToolCard({
   const partialFailed = !partial && Boolean(batchOutcome?.partialFailed);
   const failed =
     !partial && !partialFailed && (
-      batchOutcome ? (batchOutcome.allFailed || status === "Failed") : (status === "Failed" || toolResultIsError(result))
+      batchOutcome
+        ? (batchOutcome.allFailed || status === "Failed" || statusFailed)
+        : (status === "Failed" || statusFailed || toolResultIsError(result))
     );
   const running =
     status === "Running" || status === "Waiting" || status === "Pending";
-  const complete = !running && !failed;
+  const complete = !running && (status === "Completed" || status === "Failed" || status === "NotExecuted" || (!partial && Boolean(result)));
+  const subagentDispatch = toolName.toLowerCase() === "agent_spawn";
+  const toolLabel = subagentName !== undefined || (subagentDispatch && toolCallId.startsWith("subagent:"))
+    ? subagentDispatchedLabel(subagentName || "", labels)
+    : explicitStatusLabel
+      ? resolvedToolName
+      : complete
+        ? (toolCopy?.completed?.(resolvedToolName) ?? resolvedToolName)
+        : (toolCopy?.running?.(resolvedToolName) ?? resolvedToolName);
+  const nestedToolLabel = subagentName !== undefined
+    ? toolLabel
+    : toolCompactLabel(toolName, args, resolvedToolName, presentationLocale);
+  const title = commandCountLabel ?? (nested || (compact && nestedToolLabel !== resolvedToolName) ? nestedToolLabel : toolLabel);
   const expandable =
     interactionInfo === null &&
     (operations.some((operation) => operation.fields.length > 0) ||
@@ -125,7 +159,7 @@ export function ToolCard({
   return (
     <View style={[{ marginVertical: 2 }, style]}>
       <Pressable
-        accessibilityLabel={`${title}, ${statusLabel(String(status))}`}
+        accessibilityLabel={`${title}, ${explicitStatusLabel ?? statusLabel(String(status))}`}
         accessibilityRole={expandable ? "button" : "text"}
         accessibilityState={expandable ? { expanded } : undefined}
         disabled={!expandable}
@@ -135,27 +169,30 @@ export function ToolCard({
           flexDirection: "row",
           gap: 8,
           paddingVertical: 6,
+          ...(nested ? { paddingLeft: 4 } : null),
         }}
       >
         <Text
           style={{
-            color: partialFailed
-              ? "#d97706"
-              : failed
-                ? theme.dangerColor
-                : complete
-                  ? theme.primaryColor
-                  : theme.mutedTextColor,
+            color: nested && !complete
+              ? theme.mutedTextColor
+              : partialFailed
+                ? "#d97706"
+                : failed
+                  ? theme.dangerColor
+                  : complete
+                    ? theme.primaryColor
+                    : theme.mutedTextColor,
             fontSize: 13,
             fontWeight: "600",
             width: 14,
           }}
         >
-          {partialFailed ? "!" : failed ? "✕" : complete ? "✓" : "•"}
+          {nested && !complete ? "•" : partialFailed ? "!" : failed ? "✕" : complete ? "✓" : "•"}
         </Text>
         <Text
           numberOfLines={2}
-          style={[chatTextStyle(theme), { flex: 1 }]}
+          style={[chatTextStyle(theme), { flex: 1 }, nested ? { fontSize: 13 } : null]}
         >
           {title}
         </Text>
@@ -194,7 +231,7 @@ export function ToolCard({
                       </Text>
                     ) : null}
                     <Text style={[chatMetaTextStyle(theme), { fontWeight: "600" }]}>
-                      {operations.length > 1 ? `${operationIndex + 1}. ${toolLabel}` : toolLabel}
+                      {operations.length > 1 ? `${operationIndex + 1}. ${resolvedToolName}` : resolvedToolName}
                     </Text>
                   </View>
                 ) : null}

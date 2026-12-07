@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
   formatTime,
+  messageActorName,
   parseArtifacts,
   parseAsyncTaskNotice,
   type ChatA2uiActionHandler,
@@ -29,6 +30,9 @@ export interface MessageBubbleProps {
   theme?: Partial<ChatReactNativeTheme>;
   style?: ChatStyle;
   showIdentity?: boolean;
+  currentUserDisplayName?: string;
+  processMessage?: boolean;
+  emptyAssistantMessage?: string;
   runtime?: ChatA2uiSession;
   onA2UIAction?: ChatA2uiActionHandler;
   artifactLabels?: Partial<ChatArtifactLabels>;
@@ -100,7 +104,7 @@ function MessageA2UI({
   );
 }
 
-function AsyncTaskNoticeNativeCard({
+export function AsyncTaskNoticeNativeCard({
   notice,
   theme,
   style,
@@ -180,6 +184,9 @@ export function MessageBubble({
   theme: themeOverride,
   style,
   showIdentity = false,
+  currentUserDisplayName,
+  processMessage = false,
+  emptyAssistantMessage,
   runtime,
   onA2UIAction,
   artifactLabels,
@@ -197,9 +204,25 @@ export function MessageBubble({
   if (asyncNotice) {
     return <AsyncTaskNoticeNativeCard notice={asyncNotice} style={style} theme={theme} />;
   }
-  const user = message.role === "USER";
-  const body = messageBody(message);
+  const isSystemNotice = message.provenance?.sender.kind.toUpperCase() === "SYSTEM";
+  const user = message.role === "USER" && !isSystemNotice;
+  const actorName = messageActorName(message, currentUserDisplayName);
+  const rawBody = messageBody(message);
+  const body =
+    rawBody || user || message.a2ui || artifacts || !emptyAssistantMessage
+      ? rawBody
+      : emptyAssistantMessage;
   const attachments = attachmentLabels(message);
+  if (user && message.interactionResponse) {
+    return (
+      <InteractionReceipt
+        actorName={actorName}
+        hideMessageIdentity={!showIdentity}
+        message={message}
+        theme={theme}
+      />
+    );
+  }
   return (
     <View
       style={[
@@ -207,22 +230,22 @@ export function MessageBubble({
         style,
       ]}
     >
-      {showIdentity ? (
+      {showIdentity && !processMessage ? (
         <Text style={[chatMetaTextStyle(theme), { marginBottom: 2 }]}>
-          {`${message.actor} · ${formatTime(message.createdAt)}`}
+          {`${actorName} · ${formatTime(message.createdAt)}`}
         </Text>
       ) : null}
-      {message.interactionResponse ? (
-        <InteractionReceipt
-          actorName={message.actor}
-          message={message}
-          theme={theme}
-        />
-      ) : body ? (
+      {body ? (
         <View
           style={{
-            backgroundColor: user ? theme.userBubbleColor : theme.assistantBubbleColor,
+            backgroundColor: user
+              ? theme.userBubbleColor
+              : isSystemNotice
+                ? theme.surfaceColor
+                : theme.assistantBubbleColor,
+            borderColor: isSystemNotice ? theme.borderColor : undefined,
             borderRadius: theme.borderRadius,
+            borderWidth: isSystemNotice ? 1 : 0,
             maxWidth: "92%",
             paddingHorizontal: 12,
             paddingVertical: 8,

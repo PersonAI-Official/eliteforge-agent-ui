@@ -42,6 +42,8 @@ const props = withDefaults(defineProps<ChatWindowProps>(), {
   session: null,
   showAgui: true,
   showComposer: true,
+  showHistoryRail: true,
+  showReasoningCards: true,
   showStop: true,
   showNewSession: true,
   state: undefined,
@@ -59,6 +61,7 @@ const emit = defineEmits<{
   "edit-message": [value: string, message?: ChatMessage];
   "edit-queued-message": [id: string, content: string];
   "remove-queued-message": [id: string];
+  "steer-queued-message": [id: string];
   "reorder-queued-message": [sourceId: string, targetId: string];
   send: [mode?: ChatSubmitMode];
   stop: [];
@@ -396,8 +399,14 @@ function endResize(event: PointerEvent) {
           :live-agui-pending="liveAguiPending"
           :locale="props.locale"
           :messages="messages"
+          :history-loading="props.historyLoading"
+          :history-loading-older="props.historyLoadingOlder"
+          :history-labels="props.historyLabels"
+          :on-load-older-history="props.onLoadOlderHistory"
           :on-answer-user-input="onAnswerUserInput"
           :on-paste-attachment="onPasteAttachment"
+          :on-delete-turn="props.onDeleteTurn"
+          :delete-turn-label="props.deleteTurnLabel"
           :protocol-events="protocolEvents"
           :queue-disabled="queueDisabled"
           :queued-label="queuedLabel"
@@ -407,18 +416,23 @@ function endResize(event: PointerEvent) {
           :send-disabled="sendDisabled"
           :send-label="sendLabel"
           :sending="sending"
+          :streaming-assistant-message-code="props.streamingAssistantMessageCode"
           :session="session"
           :show-agui="showAgui"
+          :show-reasoning-cards="props.showReasoningCards"
+          :show-history-rail="props.showHistoryRail"
           :show-header="false"
           :show-composer="props.showComposer"
           :show-stop="showStop"
           :steer-disabled="steerDisabled"
+          :queued-steer-disabled="props.queuedSteerDisabled"
           :stop-label="stopLabel"
           :title="title"
           :user-input-labels="userInputLabels"
           :user-input-requests="userInputRequests"
           :user-input-request="userInputRequest"
           :user-input-answer-pending="userInputAnswerPending"
+          :user-input-answer-failed="props.userInputAnswerFailed"
           :work-rail-labels="workRailLabels"
           @create-session="emit('create-session')"
           @new-session="emit('new-session')"
@@ -426,6 +440,7 @@ function endResize(event: PointerEvent) {
           @edit-message="(v: string, message?: ChatMessage) => emit('edit-message', v, message)"
           :onEditQueuedMessage="props.onEditQueuedMessage ? (id: string, content: string) => emit('edit-queued-message', id, content) : undefined"
           :onRemoveQueuedMessage="props.onRemoveQueuedMessage ? (id: string) => emit('remove-queued-message', id) : undefined"
+          :onSteerQueuedMessage="props.onSteerQueuedMessage ? (id: string) => emit('steer-queued-message', id) : undefined"
           :onReorderQueuedMessage="props.onReorderQueuedMessage ? (sourceId: string, targetId: string) => emit('reorder-queued-message', sourceId, targetId) : undefined"
           @send="(mode?: ChatSubmitMode) => emit('send', mode)"
           @stop="emit('stop')"

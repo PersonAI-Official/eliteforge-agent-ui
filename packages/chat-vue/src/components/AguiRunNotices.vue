@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CheckCircle2, CircleAlert, LoaderCircle, Square } from "lucide-vue-next";
 import { computed } from "vue";
 import { buildAguiRunNotices, chatErrorPresentation, compactionBlockLabel, historyEventRunId, isAguiCancellationEvent, type ChatMessage, type ChatWorkRailLabels, type TranscriptAguiEvent } from "@personai/agent-ui-chat-core";
 const props = defineProps<{ events: TranscriptAguiEvent[]; messages?: ChatMessage[]; labels: ChatWorkRailLabels }>();
@@ -10,34 +11,43 @@ const notices = computed(() => {
     notices.push({ kind: "runError", code: "HISTORY_RUN_ERROR", message: error });
   const copy = props.labels.notices;
   return notices.map(notice => {
-    let title = "", detail = "", failed = false;
+    let title = "", detail = "", hint = "", failed = false, pending = false;
+    let icon: "spinner" | "check" | "square" | "alert" = "alert";
     if (notice.kind === "compaction") {
-      title = ({ requested: copy?.compactionRequested ?? "Compacting context…", started: copy?.compactionStarted ?? "Compacting context…",
+      pending = notice.status === "requested" || notice.status === "started";
+      if (pending) icon = "spinner";
+      else if (notice.status === "completed") icon = "check";
+      title = ({ requested: copy?.compactionRequested ?? "Preparing to compact context…", started: copy?.compactionStarted ?? "Compacting context…",
         completed: copy?.compactionCompleted ?? "Context compacted", failed: copy?.compactionFailed ?? "Context compaction failed",
-        interrupted: copy?.compactionInterrupted ?? "Context compaction interrupted" })[notice.status];
+        interrupted: copy?.compactionInterrupted ?? "Run ended before compaction completion was reported" })[notice.status];
       detail = notice.code; failed = notice.status === "failed";
     } else if (notice.kind === "integrationWarning") {
-      title = copy?.mcpUnavailable ?? "MCP service unavailable"; detail = notice.message;
+      title = copy?.mcpUnavailable ?? "MCP integration unavailable"; detail = notice.message || notice.code;
     } else if (notice.kind === "runStopped") {
-      title = props.labels.stopped ?? "Run stopped"; detail = notice.message;
+      title = props.labels.stopped ?? "Run stopped"; detail = notice.message; icon = "square";
     } else {
       failed = true; title = props.labels.failed ?? "Run failed"; detail = notice.message || notice.code;
       if (notice.code === "AGENT_AGUI_REPLAY_INCOMPLETE") {
-        title = copy?.presentationIncomplete ?? "Presentation replay incomplete";
-        detail = copy?.presentationIncompleteDetail ?? "Execution results are reported separately.";
+        title = copy?.presentationIncomplete ?? "Presentation replay is incomplete";
+        detail = copy?.presentationIncompleteDetail ?? "Some output could not be displayed or saved. The execution result is reported separately.";
       }
       if (notice.code.toLowerCase() === "tool_schema_over_budget") {
         title = copy?.toolSchemaOverBudget ?? "Tool definitions exceed the context budget";
         const budget = notice.toolSchemaBudget;
         detail = budget && copy?.toolSchemaBudget ? copy.toolSchemaBudget(budget.estimatedTokens, budget.limitTokens, budget.toolCount) : "";
+        hint = copy?.toolSchemaBudgetHint ?? "Reduce exposed tools or increase the Tool Schema budget.";
       }
     }
-    return { title, failed, diagnostic: notice.kind === "runError" ? notice.diagnostic : undefined, compaction: notice.kind === "compaction" && !["started", "requested"].includes(notice.status) ? notice : undefined, error: detail ? chatErrorPresentation(detail, props.labels.failed ?? "Run failed", notice.kind === "runError" || notice.kind === "runStopped" ? notice.code : undefined) : { summary: "", details: "" } };
+    return { title, failed, pending, icon, hint, diagnostic: notice.kind === "runError" ? notice.diagnostic : undefined, compaction: notice.kind === "compaction" && !pending ? notice : undefined, error: detail ? chatErrorPresentation(detail, props.labels.failed ?? "Run failed", notice.kind === "runError" || notice.kind === "runStopped" ? notice.code : undefined) : { summary: "", details: "" } };
   });
 });
 </script>
 <template>
-  <div v-for="(notice, index) in notices" :key="index" class="ef-chat__run-notice" :class="{ 'ef-chat__run-notice--error': notice.failed }" :role="notice.failed ? 'alert' : 'status'">
+  <div v-for="(notice, index) in notices" :key="index" class="ef-chat__run-notice" :class="{ 'ef-chat__run-notice--error': notice.failed }" :role="notice.failed ? 'alert' : 'status'" aria-atomic="true">
+    <LoaderCircle v-if="notice.icon === 'spinner'" :size="16" aria-hidden="true" class="animate-spin" />
+    <CheckCircle2 v-else-if="notice.icon === 'check'" :size="16" aria-hidden="true" />
+    <Square v-else-if="notice.icon === 'square'" :size="16" aria-hidden="true" />
+    <CircleAlert v-else :size="16" aria-hidden="true" />
     <div class="ef-chat__run-notice-content">
       <details v-if="notice.compaction" class="ef-chat__compaction-details">
         <summary class="ef-chat__run-notice-title">{{ notice.title }}</summary>
@@ -57,6 +67,7 @@ const notices = computed(() => {
         <code>{{ labels.notices?.traceId?.(notice.diagnostic.traceId) ?? `Trace ID: ${notice.diagnostic.traceId}` }}</code>
         <a v-if="notice.diagnostic.href" :href="notice.diagnostic.href">{{ labels.notices?.viewTrace ?? 'View trace' }}</a>
       </div>
+      <div v-if="notice.hint" class="ef-chat__run-notice-detail">{{ notice.hint }}</div>
     </div>
   </div>
 </template>

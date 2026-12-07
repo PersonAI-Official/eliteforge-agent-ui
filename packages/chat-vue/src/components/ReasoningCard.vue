@@ -10,33 +10,41 @@ export type ReasoningValue = Extract<
 <script setup lang="ts">
 import { BrainCircuit, ChevronDown, ChevronRight } from "lucide-vue-next";
 import { computed, ref } from "vue";
-import { summarizeReasoning } from "@personai/agent-ui-chat-core";
+import { summarizeReasoning, type ChatWorkRailLabels } from "@personai/agent-ui-chat-core";
 import { cx } from "../utils";
 import MarkdownBlock from "./MarkdownBlock.vue";
 
 const props = defineProps<{
   card: ReasoningValue;
+  labels?: ChatWorkRailLabels;
   unfolded?: boolean;
 }>();
 
 const expanded = ref(false);
+const toolCopy = computed(() => ({
+  reasoningCaptured: "Reasoning captured.",
+  reasoningThinking: "Thinking...",
+  reasoningAria: "Thinking",
+  emptyReasoning: "No reasoning content was produced.",
+  ...props.labels?.tool,
+}));
 
 const summary = computed(
   () =>
     summarizeReasoning(props.card) ||
-    (props.card.ended ? "Reasoning captured." : "Thinking..."),
+    (props.card.ended ? toolCopy.value.reasoningCaptured : toolCopy.value.reasoningThinking),
 );
 const detail = computed(() => props.card.summary);
 </script>
 
 <template>
-  <section v-if="unfolded" aria-label="Thinking" class="ef-chat__rail-entry">
+  <section v-if="unfolded" :aria-label="toolCopy.reasoningAria" class="ef-chat__rail-entry">
     <div class="ef-chat__rail-entry-main ef-chat__reasoning-inline">
       <BrainCircuit :class="{ 'animate-pulse': !card.ended }" :size="15" />
-      <div class="ef-chat__rail-detail"><MarkdownBlock :content="detail || summary" :streaming="!card.ended" /></div>
+      <div class="ef-chat__rail-detail"><MarkdownBlock :content="detail || summary" :empty-message="toolCopy.emptyReasoning" :streaming="!card.ended" /></div>
     </div>
   </section>
-  <section v-else aria-label="Thinking" class="ef-chat__rail-entry">
+  <section v-else :aria-label="toolCopy.reasoningAria" class="ef-chat__rail-entry">
     <button
       :aria-expanded="expanded"
       class="ef-chat__rail-entry-toggle"
@@ -71,7 +79,7 @@ const detail = computed(() => props.card.summary);
       class="ef-chat__rail-entry-body"
     >
       <div class="ef-chat__rail-detail">
-        <MarkdownBlock :content="detail" />
+        <MarkdownBlock :content="detail" :empty-message="toolCopy.emptyReasoning" />
       </div>
     </div>
   </section>

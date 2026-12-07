@@ -137,7 +137,7 @@ watch(() => session.value?.sessionId, (id, _, cleanup) => {
 }, {immediate: true, flush: "sync"});
 async function reloadA2ui() { const runtime = a2uiSession.value; if (runtime.sessionId && activeAdapter.value.loadA2uiState) runtime.hydrate(await activeAdapter.value.loadA2uiState(runtime.sessionId)); }
 function receiveA2ui(event: ChatAguiStreamEvent) { try { if (!a2uiSession.value.applyEvent(event)) void reloadA2ui().catch(e => props.onError?.(String(e), runtimeText("A2UI recovery failed"))); } catch(e) { props.onError?.(String(e), runtimeText("A2UI presentation failed")); void reloadA2ui().catch(() => {}); } }
-const presentedMessages = computed(() => { void a2uiEpoch.value; return applyMessageProvenance(mergeChatMessagesChronologically(messages.value, a2uiSession.value.messages()), [...protocolEvents.value, ...liveAguiEvents.value]); });
+const presentedMessages = computed(() => { void a2uiEpoch.value; return applyMessageProvenance(mergeChatMessagesChronologically(messages.value, a2uiSession.value.messages()).filter((message) => message.sessionId === session.value?.sessionId), [...protocolEvents.value, ...liveAguiEvents.value]); });
 const streamingAssistantMessageCode = ref<string | null>(null);
 const agentReplySpeed = computed(
   () => props.agentReplySpeed ?? defaultAssistantReplySpeed,
@@ -1037,7 +1037,7 @@ async function runMessage(
           }
           if (runId && !activeRunCode.value) activeRunCode.value = runId;
           receiveAssistantMessage(textStream, event, optimisticAssistantCode);
-          const steeredNotice = projectSteeredAsyncNoticeMessage(event, activeSession.sessionId, props.config.locale);
+          const steeredNotice = projectSteeredAsyncNoticeMessage(event, activeSession.sessionId, props.locale ?? props.config.locale);
           if (steeredNotice) {
             messages.value = mergeSteeredAsyncNoticeMessage(messages.value, steeredNotice);
           }
@@ -1559,7 +1559,7 @@ async function handleAnswerUserInput(answers: ChatUserInputAnswer[]) {
           }
           receiveA2ui(event);
           if (textStream) receiveAssistantMessage(textStream, event);
-          const steeredNotice = projectSteeredAsyncNoticeMessage(event, activeSession.sessionId, props.config.locale);
+          const steeredNotice = projectSteeredAsyncNoticeMessage(event, activeSession.sessionId, props.locale ?? props.config.locale);
           if (steeredNotice) {
             messages.value = mergeSteeredAsyncNoticeMessage(messages.value, steeredNotice);
           }
@@ -1774,7 +1774,7 @@ const presentationDebugEvents = computed(
       liveAguiEvents: liveAguiEvents.value,
       liveAguiPendingAnchorMessageCode: liveAguiPendingAnchorMessageCode.value,
       liveAguiPending: liveAguiPending.value,
-      messages: messages.value,
+      messages: presentedMessages.value,
       protocolEvents: protocolEvents.value,
       sessionId: session.value?.sessionId ?? "",
     }).debugEventsByRunCode,

@@ -17,6 +17,7 @@ const props = withDefaults(defineProps<{
   hideMessageIdentity?: boolean;
   emptyAssistantMessage?: string;
   isStreaming?: boolean;
+  processMessage?: boolean;
   /** Render the copy/time row; work-rail steps opt out so they reserve no space. */
   showActions?: boolean;
   message: ChatMessage;
@@ -33,7 +34,7 @@ const props = withDefaults(defineProps<{
   locale?: string;
   onDeleteTurn?: (message: ChatMessage) => void;
   deleteTurnLabel?: string;
-}>(), { showActions: true });
+}>(), { showActions: true, processMessage: false });
 
 const emit = defineEmits<{
   editMessage: [content: string, message: ChatMessage];
@@ -41,6 +42,11 @@ const emit = defineEmits<{
 
 const isSystemNotice = computed(() => props.message.provenance?.sender.kind.toUpperCase() === "SYSTEM");
 const isUser = computed(() => props.message.role === "USER" && !isSystemNotice.value);
+const missingCitations = computed(() =>
+  isUser.value
+    ? []
+    : (props.annotations ?? []).filter((annotation) => !props.message.content.includes(`#chat-annotation-${annotation.id}`)),
+);
 const actorName = computed(() =>
   messageActorName(props.message, props.currentUserDisplayName)
 );
@@ -120,14 +126,14 @@ function handleArtifactPreview(item: ChatArtifactItem) {
     </div>
   </div>
   <InteractionReceipt v-else-if="isUser && message.interactionResponse" :message="message" :actor-name="actorName" :hide-message-identity="hideMessageIdentity" />
-  <div v-else :class="cx('ef-chat__message-entry', isUser && 'ef-chat__message-entry--user')">
+  <div v-else :class="cx('ef-chat__message-entry', isUser && 'ef-chat__message-entry--user', processMessage && 'ef-chat__message-entry--process')">
   <article
-    :class="cx('ef-chat__message', isUser && 'ef-chat__message--user', isSystemNotice && 'ef-chat__message--system')"
+    :class="cx('ef-chat__message', isUser && 'ef-chat__message--user', isSystemNotice && 'ef-chat__message--system', processMessage && 'ef-chat__message--process')"
     :data-message-id="props.message.messageId"
     data-theme-anchor="chat-message" :data-theme-part="isSystemNotice ? 'chat-message-system' : isUser ? 'chat-message-user' : 'chat-message-assistant'"
     :data-streaming="isStreaming ? 'true' : undefined"
   >
-    <div v-if="!hideMessageIdentity" class="ef-chat__message-header">
+    <div v-if="!processMessage && !hideMessageIdentity" class="ef-chat__message-header">
       <div class="ef-chat__message-actor">
         <img v-if="messageSenderAvatar(message)" :src="messageSenderAvatar(message)" alt="" width="16" height="16" />
         <UserRound v-else-if="messageSenderIsHuman(message)" :size="16" />
@@ -151,10 +157,16 @@ function handleArtifactPreview(item: ChatArtifactItem) {
       :streaming="isStreaming"
       :empty-message="message.a2ui || artifacts ? '' : props.emptyAssistantMessage"
     />
-    <div v-if="!isUser && annotations?.length" class="ef-chat__reply-annotations">
-      <template v-for="(annotation, index) in annotations" :key="annotation.id">
-        <span v-if="!message.content.includes(`#chat-annotation-${annotation.id}`)" role="button" :data-annotation-source-id="annotation.messageId" tabindex="0" class="ef-chat__annotation-reference" :data-annotation-tooltip="chatAnnotationTooltip(annotation, annotationLabels)">{{ (annotationLabels ?? defaultChatAnnotationLabels).annotation(index + 1) }}</span>
-      </template>
+    <div v-if="missingCitations.length" class="ef-chat__reply-annotations">
+      <span
+        v-for="annotation in missingCitations"
+        :key="annotation.id"
+        role="button"
+        :data-annotation-source-id="annotation.messageId"
+        tabindex="0"
+        class="ef-chat__annotation-reference"
+        :data-annotation-tooltip="chatAnnotationTooltip(annotation, annotationLabels)"
+      >{{ (annotationLabels ?? defaultChatAnnotationLabels).annotation((annotations ?? []).indexOf(annotation) + 1) }}</span>
     </div>
     <ChatA2UI v-if="message.a2ui" :message="message" :on-action="onA2UIAction" :runtime="a2uiSession" :disabled="a2uiDisabled" />
     <ChatArtifacts

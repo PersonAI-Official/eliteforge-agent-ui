@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { chatErrorPresentation, defaultHistoryLabels, historyToolResult, historyBlockUrl, type ChatHistoryLabels, type ChatMessage, type ToolWorkCard } from "@personai/agent-ui-chat-core";
+import { chatErrorPresentation, defaultHistoryLabels, historyToolResult, historyBlockUrl, type ChatHistoryLabels, type ChatMessage, type ChatWorkRailLabels, type ToolWorkCard } from "@personai/agent-ui-chat-core";
 import ReasoningCard from "./ReasoningCard.vue";
 import ToolCard from "./ToolCard.vue";
-const props = defineProps<{ message: ChatMessage; workOnly?: boolean; showReasoningCards?: boolean; labels?: ChatHistoryLabels; hideRunError?: boolean; locale?: string }>();
+const props = defineProps<{ message: ChatMessage; workOnly?: boolean; showReasoningCards?: boolean; labels?: ChatHistoryLabels; workRailLabels?: ChatWorkRailLabels; hideRunError?: boolean; locale?: string }>();
 const emit = defineEmits<{ previewImage: [source: string, alt: string] }>();
 const labels = computed(() => props.labels ?? defaultHistoryLabels);
 const view = computed(() => props.message.history);
-const error = computed(() => chatErrorPresentation(view.value?.run?.error ?? "", labels.value.statuses.Failed));
+const errorFallback = computed(() => props.workRailLabels?.failed ?? labels.value.statuses.Failed);
+const error = computed(() => chatErrorPresentation(view.value?.run?.error ?? "", errorFallback.value));
 const reasoning = computed(() => view.value?.message.content.filter((b) => b.type === "Reasoning").map((b) => "text" in b ? b.text : "").join("") ?? "");
+const contentBlocks = computed(() => view.value?.message.content.filter((b) => b.type === "Json" || b.type === "Media" || b.type === "Resource") ?? []);
+const showError = computed(() => Boolean(!props.workOnly && props.message.role === "ASSISTANT" && view.value?.run?.error && !props.hideRunError));
+const hasVisibleContent = computed(() => Boolean(
+  view.value && (props.workOnly
+    ? ((props.showReasoningCards !== false && reasoning.value.trim()) || view.value.tools.length)
+    : (contentBlocks.value.length || view.value.message.structured != null || showError.value)),
+));
 const tools = computed(() => view.value?.tools.map((tool) => ({ tool, card: {
   id: tool.id, runId: tool.runId, toolCallId: tool.id, toolName: tool.toolName, args: tool.arguments,
   result: historyToolResult(tool), logs: [], parentReasoningId: null, firstMillis: tool.startedAtMs ?? view.value!.message.createdAtMs,
@@ -16,9 +24,9 @@ const tools = computed(() => view.value?.tools.map((tool) => ({ tool, card: {
 } satisfies ToolWorkCard })) ?? []);
 </script>
 <template>
-  <section v-if="view" class="ef-chat__history-details" :data-history-message-id="message.messageId">
-    <ReasoningCard v-if="workOnly && showReasoningCards !== false && reasoning" :card="{ id: `${message.messageId}:reasoning`, runId: message.runId ?? '', content: reasoning, summary: reasoning, ended: view.message.status !== 'Running', firstMillis: view.message.createdAtMs, endMillis: view.step?.finishedAtMs ?? null, toolCards: [] }" />
-    <template v-for="(block, index) in workOnly ? [] : view.message.content" :key="index">
+  <section v-if="view && hasVisibleContent" class="ef-chat__history-details" :data-history-message-id="message.messageId">
+    <ReasoningCard v-if="workOnly && showReasoningCards !== false && reasoning" :labels="props.workRailLabels" :card="{ id: `${message.messageId}:reasoning`, runId: message.runId ?? '', content: reasoning, summary: reasoning, ended: view.message.status !== 'Running', firstMillis: view.message.createdAtMs, endMillis: view.step?.finishedAtMs ?? null, toolCards: [] }" />
+    <template v-for="(block, index) in workOnly ? [] : contentBlocks" :key="index">
       <pre v-if="block.type === 'Json'">{{ JSON.stringify(block.value, null, 2) }}</pre>
       <button v-else-if="block.type === 'Media' && block.mimeType.startsWith('image/') && historyBlockUrl(block)" type="button" class="ef-chat__history-image-thumbnail" data-theme-part="chat-image-thumbnail" :aria-label="block.name ?? block.mimeType" aria-haspopup="dialog" @click="emit('previewImage', historyBlockUrl(block)!, block.name ?? block.mimeType)"><img :src="historyBlockUrl(block)!" :alt="block.name ?? block.mimeType" loading="lazy" /></button>
       <template v-else-if="block.type === 'Resource' || block.type === 'Media'">
@@ -28,9 +36,9 @@ const tools = computed(() => view.value?.tools.map((tool) => ({ tool, card: {
     </template>
     <pre v-if="!workOnly && view.message.structured != null">{{ JSON.stringify(view.message.structured, null, 2) }}</pre>
     <div v-for="item in workOnly ? tools : []" :key="item.tool.id" :data-tool-invocation-id="item.tool.id">
-      <ToolCard :card="item.card" :locale="props.locale" :status-label="labels.statuses[item.tool.status]" />
+      <ToolCard :card="item.card" :labels="props.workRailLabels" :locale="props.locale" :status-label="labels.statuses[item.tool.status]" />
     </div>
-    <div v-if="!workOnly && !hideRunError && message.role === 'ASSISTANT' && view.run?.error" role="status">{{ error.summary }}<details v-if="error.details" class="ef-chat__error-details"><summary>{{ /[\u3400-\u9fff]/.test(labels.statuses.Failed) ? "错误详情" : "Error details" }}</summary><pre>{{ error.details }}</pre></details></div>
+    <div v-if="showError" role="status">{{ error.summary }}<details v-if="error.details" class="ef-chat__error-details"><summary>{{ /[\u3400-\u9fff]/.test(errorFallback) ? "错误详情" : "Error details" }}</summary><pre>{{ error.details }}</pre></details></div>
   </section>
 </template>
 

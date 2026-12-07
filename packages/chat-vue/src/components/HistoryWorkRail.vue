@@ -63,7 +63,7 @@ const statusNotice = computed(() => {
     <div v-if="expanded" class="ef-chat__rail-stack">
       <template v-for="message in messages" :key="message.messageId">
         <ChatBubble v-if="parseAsyncTaskNotice(message, locale)" :message="message" :locale="locale" process-message :show-actions="false" />
-        <StructuredMessageDetails v-else :message="message" work-only :show-reasoning-cards="showReasoningCards" :labels="historyLabels" :locale="locale" />
+        <StructuredMessageDetails v-else :message="message" work-only :show-reasoning-cards="showReasoningCards" :labels="historyLabels" :work-rail-labels="labels" :locale="locale" />
       </template>
     </div>
     <WorkTodoCard

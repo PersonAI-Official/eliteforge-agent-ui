@@ -5,6 +5,8 @@ import {
   aguiWorkElapsedMilliseconds,
   aguiReasoningEffort,
   buildAguiUserWorkCards,
+  currentAguiTerminalEvent,
+  isAguiPresentationFailureEvent,
   isAguiRunTerminal,
   type TranscriptAguiEvent,
   type ChatWorkRailLabels,
@@ -96,6 +98,9 @@ const hasDetails = computed(() => (props.timeline ? visibleTimelineItems.value.l
 const elapsed = ref(0);
 const labels = computed(() => props.labels ?? defaultLabels);
 const waiting = computed(() => props.timeline?.waitingAtMs !== undefined || Boolean(pendingUserInputRequest.value));
+const presentationClosedWithoutOutcome = computed(
+  () => !currentAguiTerminalEvent(props.events) && props.events.some(isAguiPresentationFailureEvent),
+);
 const duration = computed(() => formatAguiDuration(elapsed.value));
 const summary = computed(() => terminalEvent.value ? labels.value.workedFor(duration.value) : waiting.value ? `${labels.value.waitingForAnswer ?? "Waiting for your answer"} · ${duration.value}` : labels.value.workingFor(duration.value));
 const historyStatusNotice = computed(() => {
@@ -193,7 +198,7 @@ onBeforeUnmount(() => {
         <div class="ef-chat__rail-card-list">
           <div v-for="item in visibleTimelineItems" :key="item.id" :data-work-item="item.kind" :data-work-item-id="item.id">
             <slot v-if="item.kind === 'message'" name="message" :message="item.message" />
-            <ReasoningCard v-else-if="item.kind === 'reasoning'" :card="item.value" />
+            <ReasoningCard v-else-if="item.kind === 'reasoning'" :card="item.value" :labels="labels" />
             <ToolGroupCard v-else-if="item.kind === 'toolGroup'" :card="item.value" :auto-expanded="!terminalEvent && item.value.isCurrentPhase === true" :labels="labels" :locale="props.locale" :status-labels="historyGroupStatusLabels(item)" :failed-statuses="historyGroupFailedStatuses(item)" />
             <ToolCard v-else :card="item.value" :labels="labels" :locale="props.locale" compact :status-label="item.historyStatus ? (props.historyLabels ?? defaultHistoryLabels).statuses[item.historyStatus] : undefined" :status-failed="item.historyStatus === 'Failed'" />
           </div>
@@ -207,7 +212,7 @@ onBeforeUnmount(() => {
       >
         <div class="ef-chat__rail-card-list">
           <template v-for="card in visibleUserCards" :key="card.value.id">
-            <ReasoningCard v-if="card.kind === 'reasoning'" :card="card.value" />
+            <ReasoningCard v-if="card.kind === 'reasoning'" :card="card.value" :labels="labels" />
             <ToolGroupCard v-else-if="card.kind === 'toolGroup'" :card="card.value" :auto-expanded="!terminalEvent && card.value.isCurrentPhase === true" :labels="labels" :locale="props.locale" />
             <ToolCard v-else :card="card.value" :labels="labels" :locale="props.locale" />
           </template>
@@ -233,12 +238,12 @@ onBeforeUnmount(() => {
     <WorkTodoCard
       v-if="!terminalEvent && todoSummary"
       :summary="todoSummary"
-      :active="!waiting"
+      :active="!waiting && !presentationClosedWithoutOutcome"
       show-header
       :labels="labels"
       :locale="props.locale"
     />
-    <div v-if="!waiting && !terminalEvent" class="ef-chat__rail-current ef-chat__rail-current--working" role="status">
+    <div v-if="!waiting && !terminalEvent && !presentationClosedWithoutOutcome" class="ef-chat__rail-current ef-chat__rail-current--working" role="status">
       <Bot class="ef-chat__rail-current-icon" :size="15" aria-hidden="true" />
       <span class="ef-chat__rail-current-text">{{ labels.working ?? (/^[\u3400-\u9fff]/.test(labels.thinking) ? '工作中' : 'Working') }}</span>
     </div>

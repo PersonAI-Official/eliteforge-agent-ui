@@ -6,8 +6,8 @@
 
 ```sh
 npm install --save-exact \
-  @personai/agent-ui-chat-react-native@1.0.0-preview.34 \
-  @personai/agent-ui-chat-core@1.0.0-preview.34
+  @personai/agent-ui-chat-react-native@1.0.0-preview.38 \
+  @personai/agent-ui-chat-core@1.0.0-preview.38
 ```
 
 peer dependencies：`react`（>= 19.2）、`react-native`（>= 0.70）。不导出 CSS 入口。
@@ -16,15 +16,18 @@ peer dependencies：`react`（>= 19.2）、`react-native`（>= 0.70）。不导�
 
 | 组件 | 说明 |
 | --- | --- |
-| `ChatPanel` | 头部 + `MessageList` + 待回答审批卡 + `Composer` |
-| `MessageList` | `FlatList` 虚拟化消息列表，空态文案、新消息自动滚底 |
-| `MessageBubble` | 身份/时间、Markdown 正文、附件名、交付文件列表、内嵌 A2UI 表面 |
+| `ChatPanel` | 头部 + `MessageList` + 待回答审批卡 + `Composer`（透传工作轨标签、live/protocol AG-UI 事件与输入队列/附件/建议/等待原因） |
+| `MessageList` | `FlatList` 虚拟化消息列表，与 `chat-react` 共用 `interactionMessages`、`historyWorkGroups`、`buildTranscriptWorkTimeline`、异步通知折叠与空态滚底逻辑 |
+| `MessageBubble` | 区分人类用户与 `SYSTEM` 通知（`provenance.sender.kind === "SYSTEM"`），渲染身份/时间、Markdown 正文、`AsyncTaskNoticeNativeCard`、附件名、交付文件列表、内嵌 A2UI 表面 |
+| `WorkRail` 组件集 | `HistoryWorkRail`、`AguiRunWorkRail`、`ToolGroupCard`、`ReasoningCard`、`WorkTodoCard`、`WorkTodoSummaryButton`、`StructuredMessageDetails`、`WaitingRail`（与 Web 工作轨/待办/去重规则一致） |
 | `ArtifactList` | 交付文件行：标题、折叠、逐条状态/重试与内联动作按钮；不打开 URL |
 | `Composer` | 与 React/Vue 对齐的输入组件：附件、队列、建议、`steer`/`queue` 模式、`composerHeader`/`footerAddon`、`render*` 扩展位与 `clipboard` 适配器 |
 | `ApprovalCard` | 复用 `chat-core` 的 `createInteractionClient` 与 A2UI 交互组件渲染审批/问答；卡片自带边框与内边距，不再额外包一层卡片 |
 | `InteractionReceipt` | 已回答/已批准的紧凑胶囊；点开展示逐题答案，与 Web 的 `InteractionReceipt` 对齐 |
-| `ToolCard` | 与 Web 一致的工具行：简约工具名/命令计数，展开只显示 `toolOperationDetails` 的操作字段，不渲染参数或结果 JSON |
+| `ToolCard` | 与 `chat-react` 一致的工具行：支持 `nested`/`compact`/子代理派发文案与 `labels.tool.completed`/`running` 模板，展开只显示 `toolOperationDetails` 的操作字段，不渲染参数或结果 JSON |
 | `A2UISurface` / `A2UIRenderer` | 从 `a2ui-react-native` 透传，方便单包接入 |
+
+> 以上三端对齐的工作轨组件、`SYSTEM` 通知区分与 `chat-core/headless` 新增导出（`workTodos`、`workClock`、`messageProvenance`、`compaction`、`composerLabels`、`toolActionSummary`）自 `1.0.0-preview.38` 起提供。
 
 ## 用法
 

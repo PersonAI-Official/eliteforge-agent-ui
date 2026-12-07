@@ -14,6 +14,7 @@ export type {
 export * from "./ApprovalCard";
 export * from "./InteractionReceipt";
 export * from "./ToolCard";
+export * from "./WorkRail";
 export * from "./ChatPanel";
 
 /**

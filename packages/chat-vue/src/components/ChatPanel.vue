@@ -11,6 +11,8 @@ import {
   parseAsyncTaskNotice,
   historyWorkGroups,
   historyCoversAguiWork,
+  historyEventRunId,
+  isAguiPresentationFailureEvent,
   defaultHistoryLabels,
   describeDebugEvent,
   type ChatAttachmentLabels,
@@ -177,6 +179,27 @@ const historyWorkNoticeIds = computed(() => {
   }
   return ids;
 });
+const lastHistoryErrorByRun = computed(() => new Map(
+  transcriptMessages.value
+    .filter((message) => message.role === "ASSISTANT" && message.history?.run?.error)
+    .map((message) => [message.runId, message.messageId]),
+));
+const displayedErrorRuns = computed(() => {
+  const runs = new Set<string>();
+  if (props.showAgui) {
+    for (const event of [...(props.protocolEvents ?? []), ...(props.liveAguiEvents ?? [])]) {
+      if (event.type !== "RUN_ERROR" || isAguiPresentationFailureEvent(event)) continue;
+      if (event.runId) runs.add(event.runId);
+      runs.add(historyEventRunId(event));
+    }
+  }
+  return runs;
+});
+function hasHiddenRunError(message: ChatMessage) {
+  return workTimeline.value.managedMessageIds.has(message.messageId)
+    || displayedErrorRuns.value.has(message.runId ?? "")
+    || lastHistoryErrorByRun.value.get(message.runId) !== message.messageId;
+}
 
 const presentation = computed(() =>
   buildTranscriptPresentation({
@@ -316,8 +339,8 @@ onMounted(() => {
                   :timeline="run" :events="run.events" :debug-events="run.includeRunMetadata === false ? [] : (run.runIds ?? [run.runId]).flatMap(debugEventsForRun)"
                   :labels="props.workRailLabels" :locale="props.locale" :history-labels="props.historyLabels" :user-input-requests="props.userInputRequests">
                   <template #message="{ message: processMessage }">
-                    <StructuredMessageDetails @preview-image="openImagePreview" :message="processMessage" :labels="props.historyLabels" :locale="props.locale" hide-run-error />
-                    <ChatBubble v-if="processMessage.content.trim() || processMessage.a2ui || processMessage.interactionResponse" :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(processMessage.messageId)" :message="processMessage" :show-actions="false"
+                    <StructuredMessageDetails @preview-image="openImagePreview" :message="processMessage" :labels="props.historyLabels" :work-rail-labels="props.workRailLabels" :locale="props.locale" :hide-run-error="hasHiddenRunError(processMessage)" />
+                    <ChatBubble v-if="processMessage.content.trim() || processMessage.a2ui || processMessage.interactionResponse" :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(processMessage.messageId)" :message="processMessage" process-message :show-actions="false"
                       :hide-message-identity="props.hideMessageIdentity" :current-user-display-name="currentUserDisplayName" :is-streaming="processMessage.messageId === streamingAssistantMessageCode"
                       :on-delete-turn="props.onDeleteTurn" :delete-turn-label="props.deleteTurnLabel" :on-a2-u-i-action="props.onA2UIAction" :a2ui-session="props.a2uiSession" :a2ui-disabled="props.a2uiDisabled"
                       :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale"
@@ -328,7 +351,7 @@ onMounted(() => {
               <template v-if="!showAgui || !workTimeline.processMessageIds.has(message.messageId)">
               <HistoryWorkRail v-if="!workTimeline.managedMessageIds.has(message.messageId) && historyWork.has(message.messageId)" :messages="historyWork.get(message.messageId)!" :labels="props.workRailLabels" :locale="props.locale" :history-labels="props.historyLabels" :show-reasoning-cards="props.showReasoningCards" />
               <div v-if="message.role === 'USER' && message.provenance?.sender.kind.toUpperCase() !== 'SYSTEM'" class="ef-chat__user-message-group">
-              <StructuredMessageDetails @preview-image="openImagePreview" :message="message" :labels="props.historyLabels" :locale="props.locale" :hide-run-error="workTimeline.managedMessageIds.has(message.messageId)" />
+              <StructuredMessageDetails @preview-image="openImagePreview" :message="message" :labels="props.historyLabels" :work-rail-labels="props.workRailLabels" :locale="props.locale" :hide-run-error="hasHiddenRunError(message)" />
               <ChatAttachments
                 :attachments="message.attachments"
                 :attachment-labels="attachmentLabels"
@@ -350,7 +373,7 @@ onMounted(() => {
               />
               </div>
               <template v-else-if="workTimeline.managedMessageIds.has(message.messageId) || !historyWorkNoticeIds.has(message.messageId)">
-              <StructuredMessageDetails @preview-image="openImagePreview" :message="message" :labels="props.historyLabels" :locale="props.locale" :hide-run-error="workTimeline.managedMessageIds.has(message.messageId)" />
+              <StructuredMessageDetails @preview-image="openImagePreview" :message="message" :labels="props.historyLabels" :work-rail-labels="props.workRailLabels" :locale="props.locale" :hide-run-error="hasHiddenRunError(message)" />
               <ChatBubble
                 v-if="(message.role === 'USER' || !message.history || message.a2ui || message.content.trim() || parseArtifacts(message.artifacts))"
                 :hide-message-identity="props.hideMessageIdentity" :current-user-display-name="currentUserDisplayName"
@@ -387,8 +410,8 @@ onMounted(() => {
                   :user-input-requests="props.userInputRequests"
                 >
                   <template #message="{ message: processMessage }">
-                    <StructuredMessageDetails @preview-image="openImagePreview" :message="processMessage" :labels="props.historyLabels" :locale="props.locale" hide-run-error />
-                    <ChatBubble v-if="processMessage.content.trim() || processMessage.a2ui || processMessage.interactionResponse" :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(processMessage.messageId)" :message="processMessage" :show-actions="false"
+                    <StructuredMessageDetails @preview-image="openImagePreview" :message="processMessage" :labels="props.historyLabels" :work-rail-labels="props.workRailLabels" :locale="props.locale" :hide-run-error="hasHiddenRunError(processMessage)" />
+                    <ChatBubble v-if="processMessage.content.trim() || processMessage.a2ui || processMessage.interactionResponse" :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(processMessage.messageId)" :message="processMessage" process-message :show-actions="false"
                       :hide-message-identity="props.hideMessageIdentity" :current-user-display-name="currentUserDisplayName" :is-streaming="processMessage.messageId === streamingAssistantMessageCode"
                       :on-delete-turn="props.onDeleteTurn" :delete-turn-label="props.deleteTurnLabel" :on-a2-u-i-action="props.onA2UIAction" :a2ui-session="props.a2uiSession" :a2ui-disabled="props.a2uiDisabled"
                       :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale"

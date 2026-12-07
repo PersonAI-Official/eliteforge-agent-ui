@@ -67,6 +67,12 @@ function operationOutcome(index: number) {
   return batchOutcome.value?.items.find((item) => item.index === index) ?? batchOutcome.value?.items[index];
 }
 const commandCountLabel = computed(() => toolCommandCountLabel(props.card.toolName, props.card.args, presentationLocale.value));
+const toolCopy = computed(() => ({
+  completed: (name: string) => name,
+  running: (name: string) => name,
+  subagentDispatched: undefined as ((name: string) => string) | undefined,
+  ...props.labels?.tool,
+}));
 // A host-provided name still wins unless it only echoes the raw tool id; the
 // presenter parses and appends the subject.
 const hostToolName = computed(() => props.labels?.tool?.resolveName?.(props.card.toolName, props.card.args));
@@ -78,7 +84,11 @@ const toolLabel = computed(() => {
     const name = props.card.subagentName ?? "";
     return subagentDispatchedLabel(name);
   }
-  return toolName.value;
+  return props.statusLabel
+    ? toolName.value
+    : complete.value
+      ? toolCopy.value.completed(toolName.value)
+      : toolCopy.value.running(toolName.value);
 });
 const nestedToolLabel = computed(
   () => props.card.subagentName !== undefined
@@ -145,14 +155,14 @@ function subagentDispatchedLabel(name: string) {
             )
           "
         >
-          <template v-if="partialFailed">
+          <span v-if="props.nested && !complete" :class="cx('ef-chat__tool-timeline-dot', running && 'ef-chat__tool-timeline-dot--running')" aria-hidden="true" />
+          <template v-else-if="partialFailed">
             <CircleAlert :size="14" />
           </template>
           <template v-else-if="failed">
             <CircleX :size="14" />
           </template>
           <CheckCircle2 v-else-if="complete" :size="14" />
-          <span v-else-if="props.nested" :class="cx('ef-chat__tool-timeline-dot', running && 'ef-chat__tool-timeline-dot--running')" aria-hidden="true" />
           <LoaderCircle v-else-if="running" class="animate-spin" :size="14" />
           <Terminal v-else :size="14" />
         </span>
@@ -166,20 +176,7 @@ function subagentDispatchedLabel(name: string) {
                 )
               "
             >
-              {{ commandCountLabel ?? (props.nested || props.compact ? nestedToolLabel : toolLabel) }}
-            </span>
-            <span
-              v-if="complete && !props.nested && !subagentDispatch"
-              :class="
-                cx(
-                  'ef-chat__tool-status',
-                  complete
-                    ? 'ef-chat__tool-status--done'
-                    : 'ef-chat__tool-status--running',
-                )
-              "
-            >
-              {{ props.statusLabel ?? (complete ? "done" : "running") }}
+              {{ commandCountLabel ?? (props.nested || (props.compact && nestedToolLabel !== toolName) ? nestedToolLabel : toolLabel) }}
             </span>
           </span>
         </span>
