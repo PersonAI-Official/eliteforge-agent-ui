@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ChevronDown, ChevronRight, CircleAlert, CircleX } from "lucide-vue-next";
-import { defaultHistoryLabels, extractWorkTodosFromHistoryMessages, historyWorkCompleted, type ChatMessage, type ChatWorkRailLabels, type ChatHistoryLabels } from "@personai/agent-ui-chat-core";
+import { defaultHistoryLabels, extractWorkTodosFromHistoryMessages, historyWorkCompleted, parseAsyncTaskNotice, type ChatMessage, type ChatWorkRailLabels, type ChatHistoryLabels } from "@personai/agent-ui-chat-core";
+import ChatBubble from "./ChatBubble.vue";
 import StructuredMessageDetails from "./StructuredMessageDetails.vue";
 import WorkTodoCard from "./WorkTodoCard.vue";
 import WorkTodoSummaryButton from "./WorkTodoSummaryButton.vue";
@@ -60,7 +61,10 @@ const statusNotice = computed(() => {
       <div class="ef-chat__run-notice-content"><div class="ef-chat__run-notice-title">{{ statusNotice.label }}</div></div>
     </div>
     <div v-if="expanded" class="ef-chat__rail-stack">
-      <StructuredMessageDetails v-for="message in messages" :key="message.messageId" :message="message" work-only :show-reasoning-cards="showReasoningCards" :labels="historyLabels" :locale="locale" />
+      <template v-for="message in messages" :key="message.messageId">
+        <ChatBubble v-if="parseAsyncTaskNotice(message, locale)" :message="message" :locale="locale" process-message :show-actions="false" />
+        <StructuredMessageDetails v-else :message="message" work-only :show-reasoning-cards="showReasoningCards" :labels="historyLabels" :locale="locale" />
+      </template>
     </div>
     <WorkTodoCard
       v-if="!completed && todoSummary"

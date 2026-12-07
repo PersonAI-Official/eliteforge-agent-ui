@@ -62,8 +62,8 @@ import {
   type ChatInputSuggestionLabels,
   describeDebugEvent,
   toolOperationDetails,
-  parseCommandCompletionNotice,
-  type CommandCompletionNotice,
+  parseAsyncTaskNotice,
+  type AsyncTaskNotice,
   toolCommandCountLabel,
   toolBatchOutcome,
   toolResultIsError,
@@ -477,21 +477,24 @@ function CopyValueButton({
   );
 }
 
-function CommandCompletionCard({
+function AsyncTaskNoticeCard({
   messageId,
   notice,
 }: {
   messageId: string;
-  notice: CommandCompletionNotice;
+  notice: AsyncTaskNotice;
 }) {
   const [expanded, setExpanded] = useState(false);
   const failed = notice.outcome === "failed";
   const completed = notice.outcome === "completed";
+  const waiting = notice.outcome === "waiting";
   return (
     <div
       className="ef-chat__tool-row ef-chat__tool-row--standalone"
       data-message-id={messageId}
-      data-command-completion-task-id={notice.taskId}
+      data-async-notice-kind={notice.kind}
+      data-async-notice-id={notice.taskId}
+      data-command-completion-task-id={notice.kind === "command_completion" ? notice.taskId : undefined}
     >
       <button
         className="ef-chat__tool-toggle"
@@ -511,6 +514,8 @@ function CommandCompletionCard({
               <CircleX size={14} />
             ) : completed ? (
               <CheckCircle2 size={14} />
+            ) : waiting ? (
+              <CircleAlert size={14} />
             ) : (
               <Terminal size={14} />
             )}
@@ -602,12 +607,12 @@ function ChatBubble({
   const actorName = messageActorName(message, currentUserDisplayName);
   const senderAvatar = messageSenderAvatar(message);
   const artifacts = useMemo(() => parseArtifacts(message.artifacts), [message.artifacts]);
-  const commandCompletion = useMemo(
-    () => parseCommandCompletionNotice(message, locale),
+  const asyncNotice = useMemo(
+    () => parseAsyncTaskNotice(message, locale),
     [message, locale],
   );
-  if (commandCompletion) {
-    return <CommandCompletionCard messageId={message.messageId} notice={commandCompletion} />;
+  if (asyncNotice) {
+    return <AsyncTaskNoticeCard messageId={message.messageId} notice={asyncNotice} />;
   }
   if (isUser && message.interactionResponse) {
     return <div className="ef-chat__message-entry ef-chat__message-entry--user"><InteractionReceipt message={message} actorName={actorName} hideMessageIdentity={hideMessageIdentity} /></div>;
@@ -1230,7 +1235,11 @@ function HistoryWorkRail({ messages, labels = defaultWorkRailLabels, historyLabe
       {failed ? <CircleAlert aria-hidden="true" size={16} /> : <CircleX aria-hidden="true" size={16} />}
       <div className="ef-chat__run-notice-content"><div className="ef-chat__run-notice-title">{statusNotice}</div></div>
     </div> : null}
-    {expanded ? <div className="ef-chat__rail-stack">{messages.map(message => <StructuredMessageDetails key={message.messageId} message={message} workOnly showReasoningCards={showReasoningCards} labels={labels} historyLabels={historyLabels} locale={locale} />)}</div> : null}
+    {expanded ? <div className="ef-chat__rail-stack">{messages.map(message => {
+      const notice = parseAsyncTaskNotice(message, locale);
+      if (notice) return <AsyncTaskNoticeCard key={message.messageId} messageId={message.messageId} notice={notice} />;
+      return <StructuredMessageDetails key={message.messageId} message={message} workOnly showReasoningCards={showReasoningCards} labels={labels} historyLabels={historyLabels} locale={locale} />;
+    })}</div> : null}
     {!completed && todoSummary ? (
       <WorkTodoCard summary={todoSummary} active showHeader labels={labels} locale={locale} />
     ) : null}
@@ -1722,6 +1731,15 @@ export function ChatPanel({
     [messages, userInputRequests, workRailLabels, userInputLabels, streamingAssistantMessageCode],
   );
   const historyWork = useMemo(() => historyWorkGroups(transcriptMessages), [transcriptMessages]);
+  const historyWorkNoticeIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const group of historyWork.values()) {
+      for (const message of group) {
+        if (parseAsyncTaskNotice(message, locale)) ids.add(message.messageId);
+      }
+    }
+    return ids;
+  }, [historyWork, locale]);
   const lastHistoryErrorByRun = useMemo(() => new Map(transcriptMessages
     .filter(message => message.role === "ASSISTANT" && message.history?.run?.error)
     .map(message => [message.runId, message.messageId])), [transcriptMessages]);
@@ -1790,7 +1808,7 @@ export function ChatPanel({
   function renderProcessMessage(message: ChatMessage) {
     return <>
       <StructuredMessageDetails onPreviewImage={(source, alt) => setPreviewImage({ source, alt })} message={message} labels={workRailLabels} historyLabels={historyLabels} locale={locale} hasRunError={workTimeline.managedMessageIds.has(message.messageId) || displayedErrorRuns.has(message.runId ?? "") || lastHistoryErrorByRun.get(message.runId) !== message.messageId} />
-      {message.content.trim() || message.a2ui || message.interactionResponse ? <ChatBubble currentUserDisplayName={currentUserDisplayName} hideMessageIdentity={hideMessageIdentity} processMessage showActions={false}
+      {message.content.trim() || message.a2ui || message.interactionResponse ? <ChatBubble currentUserDisplayName={currentUserDisplayName} hideMessageIdentity={hideMessageIdentity} processMessage showActions={false} locale={locale}
         isStreaming={message.messageId === streamingAssistantMessageCode} message={message} a2uiSession={a2uiSession}
         a2uiDisabled={a2uiDisabled} onA2UIAction={onA2UIAction} onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel} /> : null}
     </>;
@@ -1927,7 +1945,7 @@ export function ChatPanel({
                                   onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel}
                                 />
                             </div>
-                          ) : message.history && !message.a2ui && !message.content.trim() && parseArtifacts(message.artifacts) === null ? null : (
+                          ) : (!workTimeline.managedMessageIds.has(message.messageId) && historyWorkNoticeIds.has(message.messageId)) || (message.history && !message.a2ui && !message.content.trim() && parseArtifacts(message.artifacts) === null) ? null : (
                             <ChatBubble
                               currentUserDisplayName={currentUserDisplayName}
                               hideMessageIdentity={hideMessageIdentity}

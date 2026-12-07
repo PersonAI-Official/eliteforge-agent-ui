@@ -8,6 +8,7 @@ import {
   buildTranscriptWorkTimeline,
   interactionMessages,
   parseArtifacts,
+  parseAsyncTaskNotice,
   historyWorkGroups,
   historyCoversAguiWork,
   defaultHistoryLabels,
@@ -167,6 +168,15 @@ const transcriptMessages = computed(() =>
 );
 
 const historyWork = computed(() => historyWorkGroups(transcriptMessages.value));
+const historyWorkNoticeIds = computed(() => {
+  const ids = new Set<string>();
+  for (const group of historyWork.value.values()) {
+    for (const message of group) {
+      if (parseAsyncTaskNotice(message, props.locale)) ids.add(message.messageId);
+    }
+  }
+  return ids;
+});
 
 const presentation = computed(() =>
   buildTranscriptPresentation({
@@ -339,7 +349,7 @@ onMounted(() => {
                 "
               />
               </div>
-              <template v-else>
+              <template v-else-if="workTimeline.managedMessageIds.has(message.messageId) || !historyWorkNoticeIds.has(message.messageId)">
               <StructuredMessageDetails @preview-image="openImagePreview" :message="message" :labels="props.historyLabels" :locale="props.locale" :hide-run-error="workTimeline.managedMessageIds.has(message.messageId)" />
               <ChatBubble
                 v-if="(message.role === 'USER' || !message.history || message.a2ui || message.content.trim() || parseArtifacts(message.artifacts))"

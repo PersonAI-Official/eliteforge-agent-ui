@@ -1,6 +1,6 @@
 import {
   parseArtifacts,
-  parseCommandCompletionNotice,
+  parseAsyncTaskNotice,
   truncateLabel,
   type ChatMessage,
   type TranscriptPresentation,
@@ -45,7 +45,7 @@ export function buildChatHistoryTurns(
 
   messages.forEach((message) => {
     const artifacts = parseArtifacts(message.artifacts);
-    if (message.role === "USER" && !message.interactionResponse && !parseCommandCompletionNotice(message)) {
+    if (message.role === "USER" && !message.interactionResponse && !parseAsyncTaskNotice(message)) {
       pushCurrentTurn();
       currentTurn = {
         assistantPreview: "",

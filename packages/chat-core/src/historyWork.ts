@@ -2,6 +2,7 @@ import type { ChatMessage, TranscriptAguiEvent } from "./types";
 import { historyEventRunId } from "./history";
 import { aguiEventMillis, aguiEventType, isAguiExecutionTerminalEvent } from "./transcript";
 import { messageSenderIsHuman } from "./messageProvenance";
+import { parseAsyncTaskNotice } from "./asyncTaskNotice";
 
 /** Fold work together, while preserving user answers as transcript boundaries. */
 export function historyWorkGroups(messages: readonly ChatMessage[]) {
@@ -11,7 +12,9 @@ export function historyWorkGroups(messages: readonly ChatMessage[]) {
   for (const message of messages) {
     if (message.role === "USER" && messageSenderIsHuman(message)) { anchor = ""; continue; }
     if (!anchor || runId !== message.runId) { anchor = message.messageId; runId = message.runId; }
-    if (!message.history?.tools.length && !message.history?.message.content.some(block => block.type === "Reasoning" && block.text.trim())) continue;
+    if (!message.history?.tools.length
+      && !message.history?.message.content.some(block => block.type === "Reasoning" && block.text.trim())
+      && !parseAsyncTaskNotice(message)) continue;
     const group = groups.get(anchor) ?? [];
     group.push(message);
     groups.set(anchor, group);

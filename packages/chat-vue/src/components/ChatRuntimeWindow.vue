@@ -26,7 +26,9 @@ import {
   enqueueChatSubmission,
   ChatAdapterError,
   mergeChatMessagesChronologically,
+  mergeSteeredAsyncNoticeMessage,
   mergeTranscriptAguiEvents,
+  projectSteeredAsyncNoticeMessage,
   normalizeChatSession,
   removeQueuedChatSubmission,
   reorderQueuedChatSubmission,
@@ -1035,6 +1037,10 @@ async function runMessage(
           }
           if (runId && !activeRunCode.value) activeRunCode.value = runId;
           receiveAssistantMessage(textStream, event, optimisticAssistantCode);
+          const steeredNotice = projectSteeredAsyncNoticeMessage(event, activeSession.sessionId, props.config.locale);
+          if (steeredNotice) {
+            messages.value = mergeSteeredAsyncNoticeMessage(messages.value, steeredNotice);
+          }
           if (!isAguiEnabled) return;
           liveAguiEvents.value = [...liveAguiEvents.value, event];
           if (!runId) return;
@@ -1553,6 +1559,10 @@ async function handleAnswerUserInput(answers: ChatUserInputAnswer[]) {
           }
           receiveA2ui(event);
           if (textStream) receiveAssistantMessage(textStream, event);
+          const steeredNotice = projectSteeredAsyncNoticeMessage(event, activeSession.sessionId, props.config.locale);
+          if (steeredNotice) {
+            messages.value = mergeSteeredAsyncNoticeMessage(messages.value, steeredNotice);
+          }
           if (!aguiEnabled.value) return;
           liveAguiEvents.value = [...liveAguiEvents.value, event];
           const runId = String(event.runId ?? event.runId ?? "");

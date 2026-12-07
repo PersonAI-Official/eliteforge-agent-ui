@@ -34,7 +34,8 @@ export function applyMessageProvenance(messages: readonly ChatMessage[], events:
     byIdentity.set(`${event.threadId}:${value.messageId}`, value.provenance!);
   }
   return messages.map(message => {
-    if (message.provenance?.source === "ChildRunCompletion") return message;
+    const source = message.provenance?.source;
+    if (source === "ChildRunCompletion" || source === "command_completion" || source === "ThreadAwaitingAnswer") return message;
     const provenance = byIdentity.get(`${message.sessionId}:${message.messageId}`);
     return provenance ? { ...message, provenance } : message;
   });

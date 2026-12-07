@@ -21,7 +21,9 @@ import {
   ChatAdapterError,
   isSteerQueueFallbackCode,
   mergeChatMessagesChronologically,
+  mergeSteeredAsyncNoticeMessage,
   mergeTranscriptAguiEvents,
+  projectSteeredAsyncNoticeMessage,
   normalizeChatSession,
   isAguiPresentationFailureEvent,
   isAguiExecutionTerminalEvent,
@@ -1296,6 +1298,10 @@ export function ChatRuntimeWindow({
               setActiveRunCode(runId);
             }
             receiveAssistantMessage(textStream, event, optimisticAssistantCode);
+            const steeredNotice = projectSteeredAsyncNoticeMessage(event, activeSession.sessionId, config.locale);
+            if (steeredNotice) {
+              setMessages((current) => mergeSteeredAsyncNoticeMessage(current, steeredNotice));
+            }
             if (!aguiEnabled) return;
             setLiveAguiEvents((current) => [...current, event]);
             if (runId) {
@@ -1612,6 +1618,10 @@ export function ChatRuntimeWindow({
             }
             receiveA2ui(event);
             receiveAssistantMessage(textStream, event);
+            const steeredNotice = projectSteeredAsyncNoticeMessage(event, submittedSessionId, config.locale);
+            if (steeredNotice) {
+              setMessages((current) => mergeSteeredAsyncNoticeMessage(current, steeredNotice));
+            }
             if (!aguiEnabled) return;
             setLiveAguiEvents((current) => [...current, event]);
             const runId = String(event.runId ?? event.runId ?? "");

@@ -1,4 +1,4 @@
-import { isCommandCompletionText } from "./commandCompletion";
+import { inferAsyncTaskNoticeProvenance } from "./asyncTaskNotice";
 import { type ToolBatchItem, parseToolApprovalDetails } from "./toolBatch";
 import { approvalPresentation } from "./approvalPresentation";
 import type { ChatAnnotation } from "./annotationTypes";
@@ -111,13 +111,10 @@ export function historyMessages(page: SessionHistory, labels?: ChatUserInputLabe
     const step = message.stepId ? steps.get(message.stepId) ?? null : null;
     const usage = message.stepId && usageOwner.get(message.stepId)?.id === message.id ? step?.usage : null;
     const text = historyText(message.content);
-    // Older hosts delivered detached child completion through user steering.
-    // Restore its host attribution when replaying those durable records.
-    const provenance = message.role === "User" && /^后台子执行已完成（childRunId=[^，]+，status=/.test(text)
-      ? { sender: { kind: "SYSTEM", displayName: "系统通知" }, source: "ChildRunCompletion" }
-      : message.role === "User" && !message.provenance && isCommandCompletionText(text)
-        ? { sender: { kind: "SYSTEM", displayName: "系统通知" }, source: "command_completion" }
-        : message.provenance;
+    // Older hosts delivered detached child completion and command notifications
+    // through user steering. Restore host attribution when replaying those records.
+    const provenance = message.provenance
+      ?? (message.role === "User" ? inferAsyncTaskNoticeProvenance(text) : undefined);
     // Some failed attempts store the run diagnostic as assistant text as well.
     // Render that through the error view once, preserving the source record.
     const isRunDiagnostic = message.role === "Assistant" && text === runs.get(message.runId)?.error;

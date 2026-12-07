@@ -3,14 +3,14 @@ import { Pressable, Text, View } from "react-native";
 import {
   formatTime,
   parseArtifacts,
-  parseCommandCompletionNotice,
+  parseAsyncTaskNotice,
   type ChatA2uiActionHandler,
   type ChatA2uiSession,
   type ChatArtifactAction,
   type ChatArtifactItem,
   type ChatArtifactLabels,
   type ChatMessage,
-  type CommandCompletionNotice,
+  type AsyncTaskNotice,
 } from "@personai/agent-ui-chat-core/headless";
 import { A2UIClient, A2UIRenderer } from "@personai/agent-ui-a2ui-react-native";
 import { ArtifactList } from "./ArtifactList";
@@ -100,18 +100,19 @@ function MessageA2UI({
   );
 }
 
-function CommandCompletionNativeCard({
+function AsyncTaskNoticeNativeCard({
   notice,
   theme,
   style,
 }: {
-  notice: CommandCompletionNotice;
+  notice: AsyncTaskNotice;
   theme: ChatReactNativeTheme;
   style?: ChatStyle;
 }): ReactNode {
   const [expanded, setExpanded] = useState(false);
   const failed = notice.outcome === "failed";
   const completed = notice.outcome === "completed";
+  const waiting = notice.outcome === "waiting";
   return (
     <View style={[{ marginVertical: 2 }, style]}>
       <Pressable
@@ -138,7 +139,7 @@ function CommandCompletionNativeCard({
             width: 14,
           }}
         >
-          {failed ? "✕" : completed ? "✓" : "•"}
+          {failed ? "✕" : completed ? "✓" : waiting ? "!" : "•"}
         </Text>
         <Text numberOfLines={2} style={[chatTextStyle(theme), { flex: 1 }]}>
           {notice.title}
@@ -188,13 +189,13 @@ export function MessageBubble({
   locale,
 }: MessageBubbleProps): ReactNode {
   const theme = resolveChatTheme(themeOverride);
-  const commandCompletion = useMemo(
-    () => parseCommandCompletionNotice(message, locale),
+  const asyncNotice = useMemo(
+    () => parseAsyncTaskNotice(message, locale),
     [message, locale],
   );
   const artifacts = useMemo(() => parseArtifacts(message.artifacts), [message.artifacts]);
-  if (commandCompletion) {
-    return <CommandCompletionNativeCard notice={commandCompletion} style={style} theme={theme} />;
+  if (asyncNotice) {
+    return <AsyncTaskNoticeNativeCard notice={asyncNotice} style={style} theme={theme} />;
   }
   const user = message.role === "USER";
   const body = messageBody(message);
