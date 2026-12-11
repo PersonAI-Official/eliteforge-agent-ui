@@ -1,4 +1,5 @@
 import { compactionBlockLabel } from "@personai/agent-ui-chat-core";
+import { createPortal } from "react-dom";
 import { InteractionReceipt } from "./InteractionReceipt";
 import { ChatUserInputGroup } from "./ChatUserInputGroup";
 import { ChatGoalIndicator, type ChatGoalIndicatorProps } from "./ChatGoalIndicator";
@@ -411,7 +412,8 @@ function ImagePreviewDialog({
   }, [image, onClose]);
 
   if (!image) return null;
-  return (
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div
       aria-label="Image preview"
       aria-modal="true"
@@ -433,7 +435,8 @@ function ImagePreviewDialog({
         </button>
         <img alt={image.alt} src={image.source} />
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

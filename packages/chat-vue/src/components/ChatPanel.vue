@@ -277,27 +277,28 @@ onMounted(() => {
       class="ef-chat__theme-effect-layer"
       data-theme-effect-layer="chat"
     />
-    <div
-      v-if="previewImage"
-      aria-label="Image preview"
-      aria-modal="true"
-      class="ef-chat__image-preview-dialog"
-      role="dialog" data-theme-anchor="dialog"
-      @click.self="closeImagePreview"
-    >
-      <div class="ef-chat__image-preview-content">
-        <button
-          aria-label="Close image preview"
-          class="ef-chat__image-preview-close"
-          title="Close image preview"
-          type="button"
-          @click="closeImagePreview"
-        >
-          <X :size="18" />
-        </button>
-        <img :alt="previewImage.alt" :src="previewImage.source" />
+    <Teleport v-if="previewImage" to="body">
+      <div
+        aria-label="Image preview"
+        aria-modal="true"
+        class="ef-chat__image-preview-dialog"
+        role="dialog" data-theme-anchor="dialog"
+        @click.self="closeImagePreview"
+      >
+        <div class="ef-chat__image-preview-content">
+          <button
+            aria-label="Close image preview"
+            class="ef-chat__image-preview-close"
+            title="Close image preview"
+            type="button"
+            @click="closeImagePreview"
+          >
+            <X :size="18" />
+          </button>
+          <img :alt="previewImage.alt" :src="previewImage.source" />
+        </div>
       </div>
-    </div>
+    </Teleport>
     <header v-if="showHeader" class="ef-chat__header">
       <div class="ef-chat__header-content">
         <slot name="header">

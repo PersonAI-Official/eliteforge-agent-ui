@@ -1,6 +1,6 @@
 {
   "name": "@personai/agent-ui-composer-react",
-  "version": "1.0.0-preview.39",
+  "version": "1.0.0-preview.40",
   "type": "module",
   "files": [
     "dist",
@@ -30,7 +30,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@personai/agent-ui-composer-core": "1.0.0-preview.39"
+    "@personai/agent-ui-composer-core": "1.0.0-preview.40"
   },
   "peerDependencies": {
     "react": "^19.2.5",
