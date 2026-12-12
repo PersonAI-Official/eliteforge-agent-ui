@@ -4,8 +4,8 @@ import { parseToolBatchResult, type ToolBatchItemResult, type ToolBatchStatus } 
  * `isError` flags belong to inner structured data and must not turn the whole
  * tool call into a failure — the same rule Web and React Native share.
  */
-export function toolResultIsError(raw: string): boolean {
-  if (!raw) return false;
+export function toolResultIsError(raw: unknown): boolean {
+  if (typeof raw !== "string" || !raw) return false;
   try {
     const parsed: unknown = JSON.parse(raw);
     return Boolean(parsed && typeof parsed === "object" && !Array.isArray(parsed)
