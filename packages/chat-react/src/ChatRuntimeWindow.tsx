@@ -157,6 +157,8 @@ export interface ChatRuntimeWindowProps {
   renderMarkdownLink?: ChatMarkdownLinkRenderer;
   /** Renders host content at the end of every run notice, after the built-in diagnostic line. */
   renderRunNoticeExtra?: ChatPanelProps["renderRunNoticeExtra"];
+  /** Renders host buttons in every message action row, right after the built-in copy button. */
+  renderMessageActions?: ChatPanelProps["renderMessageActions"];
 }
 
 function presentationReadHealthId(sessionId: string, runId: string) {
@@ -244,6 +246,7 @@ export function ChatRuntimeWindow({
   onArtifactPreview,
   renderMarkdownLink,
   renderRunNoticeExtra,
+  renderMessageActions,
 }: ChatRuntimeWindowProps) {
   const activeAdapter = useMemo(
     () => adapter ?? createMockChatAdapter(),
@@ -2204,6 +2207,7 @@ export function ChatRuntimeWindow({
       onArtifactPreview={activeAdapter.artifactContentUrl || onArtifactPreview ? handleArtifactPreview : undefined}
       renderMarkdownLink={renderMarkdownLink}
       renderRunNoticeExtra={renderRunNoticeExtra}
+      renderMessageActions={renderMessageActions}
     />
   );
 
@@ -2306,6 +2310,7 @@ export function ChatRuntimeWindow({
       onArtifactPreview={activeAdapter.artifactContentUrl || onArtifactPreview ? handleArtifactPreview : undefined}
       renderMarkdownLink={renderMarkdownLink}
       renderRunNoticeExtra={renderRunNoticeExtra}
+      renderMessageActions={renderMessageActions}
       />
     );
   }

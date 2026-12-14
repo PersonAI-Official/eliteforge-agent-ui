@@ -582,6 +582,7 @@ function ChatBubble({
   onEditMessage,
   onDeleteTurn,
   deleteTurnLabel = "Delete turn",
+  renderMessageActions,
 }: {
   currentUserDisplayName?: string;
   hideMessageIdentity?: boolean;
@@ -602,6 +603,7 @@ function ChatBubble({
   onEditMessage?: (content: string, message?: ChatMessage) => void;
   onDeleteTurn?: (message: ChatMessage) => void;
   deleteTurnLabel?: string;
+  renderMessageActions?: (message: ChatMessage) => ReactNode;
 }) {
   const isSystemNotice = message.provenance?.sender.kind.toUpperCase() === "SYSTEM";
   const isUser = message.role === "USER" && !isSystemNotice;
@@ -672,6 +674,7 @@ function ChatBubble({
           title="Copy raw markdown"
           value={message.content}
         />
+        {renderMessageActions ? renderMessageActions(message) : null}
         {isUser && !message.interactionResponse && onEditMessage ? (
           <button
             className="ef-chat__icon-button"
@@ -1596,6 +1599,8 @@ export interface ChatPanelProps extends Pick<ComposerReactProps, "renderAttachme
   renderMarkdownLink?: ChatMarkdownLinkRenderer;
   /** Renders host content at the end of every run notice, after the built-in diagnostic line. */
   renderRunNoticeExtra?: (notice: AguiRunNotice) => ReactNode;
+  /** Renders host buttons in every message action row, right after the built-in copy button. */
+  renderMessageActions?: (message: ChatMessage) => ReactNode;
 }
 
 export function ChatPanel({
@@ -1689,6 +1694,7 @@ export function ChatPanel({
   onAnswerUserInput,
   renderMarkdownLink,
   renderRunNoticeExtra,
+  renderMessageActions,
 }: ChatPanelProps) {
   const [internalAnnotations, setInternalAnnotations] = useState<ChatAnnotation[]>([]);
   const annotations = controlledPendingAnnotations ?? internalAnnotations;
@@ -1954,6 +1960,7 @@ export function ChatPanel({
                                   onArtifactPreview={onArtifactPreview}
                                   locale={locale}
                                   onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel}
+                                  renderMessageActions={renderMessageActions}
                                 />
                             </div>
                           ) : (!workTimeline.managedMessageIds.has(message.messageId) && historyWorkNoticeIds.has(message.messageId)) || (message.history && !message.a2ui && !message.content.trim() && parseArtifacts(message.artifacts) === null) ? null : (
@@ -1971,6 +1978,7 @@ export function ChatPanel({
                                   onArtifactPreview={onArtifactPreview}
                                   locale={locale}
                                   onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel}
+                                  renderMessageActions={renderMessageActions}
                             />
                           )}
                           </> : null}
