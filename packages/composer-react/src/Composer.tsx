@@ -259,10 +259,14 @@ export function Composer({
     setActiveSuggestion(0);
     setSuggestionsDismissed(false);
   }, [draft]);
-  function chooseSuggestion(item: ChatInputSuggestion) {
+  function chooseSuggestion(item: ChatInputSuggestion, enter = false) {
     const textarea = composerElementRef.current;
     if (!textarea || !suggestionQuery) return;
-    const next = insertSuggestion(draft, item);
+    const consumed = item.kind === "command" && item.onCommandSelect?.(
+      enter && draft.trim().toLowerCase() === `/${item.name.toLowerCase()}`,
+    );
+    const prefix = draft.slice(0, suggestionQuery.start) + suggestionQuery.prefix;
+    const next = consumed ? { value: prefix, caret: prefix.length } : insertSuggestion(draft, item);
     if (!next) return;
     onDraftChange(next.value);
     requestAnimationFrame(() => {
@@ -604,7 +608,8 @@ export function Composer({
               ) {
                 event.preventDefault();
                 chooseSuggestion(
-                  flatSuggestions[activeSuggestion < 0 ? 0 : activeSuggestion]
+                  flatSuggestions[activeSuggestion < 0 ? 0 : activeSuggestion],
+                  event.key === "Enter",
                 );
                 return;
               }
