@@ -21,6 +21,8 @@ export interface ComposerSuggestion {
   description?: string;
   /** Optional grouping label, such as a command category. */
   category?: string;
+  /** React: return true to consume the command instead of inserting it. */
+  onCommandSelect?: (exactEnter: boolean) => boolean;
 }
 
 export interface ComposerSuggestionLabels {

@@ -11,3 +11,5 @@
 样式入口：`@personai/agent-ui-composer-core/styles.css`。
 
 技能标签显示草稿中的 `$name`；`displayName` 和 `description` 不替代技能标识。
+
+React Composer 源码新增可选的命令建议回调 `onCommandSelect(exactEnter)`（preview.40 原包未包含）。仅在完整命令独占输入框且按 Enter 时参数为 true。同步返回 true 消费命令并保留前文与焦点，返回 false 沿用文本插入。异步任务由宿主处理。
