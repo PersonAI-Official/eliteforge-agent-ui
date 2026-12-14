@@ -40,6 +40,8 @@ export interface MessageBubbleProps {
   onArtifactAction?: (message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) => void | Promise<void>;
   onArtifactPreview?: (message: ChatMessage, item: ChatArtifactItem) => void;
   locale?: string;
+  /** Renders host buttons in every non-process message action row below the bubble. */
+  renderMessageActions?: (message: ChatMessage) => ReactNode;
 }
 
 function messageBody(message: ChatMessage): string {
@@ -194,6 +196,7 @@ export function MessageBubble({
   onArtifactAction,
   onArtifactPreview,
   locale,
+  renderMessageActions,
 }: MessageBubbleProps): ReactNode {
   const theme = resolveChatTheme(themeOverride);
   const asyncNotice = useMemo(
@@ -223,6 +226,12 @@ export function MessageBubble({
       />
     );
   }
+  const renderedActions =
+    !processMessage && renderMessageActions ? renderMessageActions(message) : null;
+  const hasActions =
+    renderedActions !== null &&
+    renderedActions !== undefined &&
+    renderedActions !== false;
   return (
     <View
       style={[
@@ -284,6 +293,18 @@ export function MessageBubble({
           states={artifactStates}
           theme={theme}
         />
+      ) : null}
+      {hasActions ? (
+        <View
+          style={{
+            alignItems: "center",
+            flexDirection: "row",
+            gap: 6,
+            marginTop: 4,
+          }}
+        >
+          {renderedActions}
+        </View>
       ) : null}
     </View>
   );

@@ -117,6 +117,8 @@ export interface ChatPanelProps
   onArtifactAction?: (message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) => void | Promise<void>;
   onArtifactPreview?: (message: ChatMessage, item: ChatArtifactItem) => void;
   locale?: string;
+  /** Renders host buttons in every non-process message action row below the bubble. */
+  renderMessageActions?: (message: ChatMessage) => ReactNode;
   theme?: Partial<ChatReactNativeTheme>;
   style?: ChatStyle;
   contentContainerStyle?: ChatStyle;
@@ -173,6 +175,7 @@ export function ChatPanel({
   onArtifactAction,
   onArtifactPreview,
   locale,
+  renderMessageActions,
   theme: themeOverride,
   style,
   contentContainerStyle,
@@ -241,6 +244,7 @@ export function ChatPanel({
         onArtifactAction={onArtifactAction}
         onArtifactPreview={onArtifactPreview}
         protocolEvents={protocolEvents}
+        renderMessageActions={renderMessageActions}
         runtime={runtime}
         scrollToEndKey={pending.length}
         sending={sending}

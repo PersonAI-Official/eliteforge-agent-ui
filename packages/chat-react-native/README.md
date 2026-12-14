@@ -56,6 +56,8 @@ import type { ChatMessage } from "@personai/agent-ui-chat-core/headless";
 
 `ToolCard` 也接受可选的 `labels: ChatWorkRailLabels`，宿主可在其中提供 `tool.resolveName` 覆盖工具标题；默认标题与 Web 相同，来自 `toolCommandCountLabel` / `toolDisplayName`。`result` 只用于判断顶层 `isError`，不会展示原始输出。
 
+`ChatPanel`、`MessageList` 与 `MessageBubble` 支持 `renderMessageActions(message)`，在每条非工作轨消息气泡下方渲染宿主自定义操作按钮（与 `chat-react` 的 `renderMessageActions` 和 `chat-vue` 的 `#messageActions` 对齐）。该能力从当前源码开始提供，消费方需安装包含该变更的 npm 版本。
+
 ## 交付文件
 
 `ChatMessage.artifacts` 为 `version: "v1"` 的扁平文件列表；`chat-core/headless` 导出 `parseArtifacts`、`ARTIFACT_COLLAPSED_COUNT`、`ChatArtifactsProps` 和标签解析函数。`MessageBubble` 在正文与 A2UI 之后挂载 `ArtifactList`，`ChatPanel` / `MessageList` 透传以下属性：

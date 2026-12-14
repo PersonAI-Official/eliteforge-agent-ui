@@ -185,6 +185,7 @@ function handleArtifactPreview(item: ChatArtifactItem) {
           title="Copy raw markdown"
           :value="props.message.content"
         />
+        <slot name="messageActions" :message="props.message" />
         <button
           v-if="isUser && !message.interactionResponse"
           aria-label="Edit message"

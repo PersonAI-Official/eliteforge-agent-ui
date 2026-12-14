@@ -89,6 +89,8 @@ defineProps<{ adapter: ChatAdapter }>();
 
 组件文案可通过 props、主题 CSS 变量及 `@personai/agent-ui-chat-theme` 覆盖；头部、侧栏和底部可用 `#header`、`#sidebar`、`#footerAddon` slots 扩展。
 
+消息操作行（复制按钮所在行）可通过 `#messageActions="{ message }"` 作用域插槽追加宿主按钮，Vue 在每条消息的复制按钮之后渲染；返回节点复用同一行的 `ef-chat__icon-button` 样式即可对齐图标尺寸与悬停反馈。该能力从当前源码开始提供，消费方需安装包含该变更的 npm 版本。
+
 `ChatPanel`、`ChatWindow` 和 `ChatRuntimeWindow` 支持 `#composerTop`，对应 React 的 `composerTop`：内容位于输入框外部上方，适合放置工作目录、Agent 等会话控件。`#composerHeader` 位于输入框内部，`#footerAddon` 位于输入框底部工具栏。也可通过 `composerTop` prop 传入 Vue 组件；同时提供时优先使用 slot。
 
 ```vue

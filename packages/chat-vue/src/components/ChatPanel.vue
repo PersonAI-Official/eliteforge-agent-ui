@@ -371,7 +371,11 @@ onMounted(() => {
                 @edit-message="
                   (content: string, message: ChatMessage) => emit('edit-message', content, message)
                 "
-              />
+              >
+                <template v-if="$slots.messageActions" #messageActions="slotProps">
+                  <slot name="messageActions" v-bind="slotProps" />
+                </template>
+              </ChatBubble>
               </div>
               <template v-else-if="workTimeline.managedMessageIds.has(message.messageId) || !historyWorkNoticeIds.has(message.messageId)">
               <StructuredMessageDetails @preview-image="openImagePreview" :message="message" :labels="props.historyLabels" :work-rail-labels="props.workRailLabels" :locale="props.locale" :hide-run-error="hasHiddenRunError(message)" />
@@ -386,7 +390,11 @@ onMounted(() => {
                 @edit-message="
                   (content: string, message: ChatMessage) => emit('edit-message', content, message)
                 "
-              />
+              >
+                <template v-if="$slots.messageActions" #messageActions="slotProps">
+                  <slot name="messageActions" v-bind="slotProps" />
+                </template>
+              </ChatBubble>
               </template>
               </template>
               <WaitingRail

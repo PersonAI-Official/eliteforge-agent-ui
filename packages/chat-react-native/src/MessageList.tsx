@@ -54,6 +54,8 @@ export interface MessageListProps {
   onArtifactAction?: (message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) => void | Promise<void>;
   onArtifactPreview?: (message: ChatMessage, item: ChatArtifactItem) => void;
   locale?: string;
+  /** Renders host buttons in every non-process message action row below the bubble. */
+  renderMessageActions?: (message: ChatMessage) => ReactNode;
   sending?: boolean;
   streamingAssistantMessageCode?: string | null;
   userInputRequests?: ChatUserInputRequest[];
@@ -96,6 +98,7 @@ export function MessageList({
   onArtifactAction,
   onArtifactPreview,
   locale,
+  renderMessageActions,
   sending = false,
   streamingAssistantMessageCode: activeStreamingAssistantMessageCode,
   userInputRequests = [],
@@ -378,6 +381,7 @@ export function MessageList({
                       onA2UIAction={onA2UIAction}
                       onArtifactAction={onArtifactAction}
                       onArtifactPreview={onArtifactPreview}
+                      renderMessageActions={renderMessageActions}
                       runtime={runtime}
                       showIdentity={showIdentity}
                       theme={themeOverride}
@@ -403,6 +407,7 @@ export function MessageList({
                         onA2UIAction={onA2UIAction}
                         onArtifactAction={onArtifactAction}
                         onArtifactPreview={onArtifactPreview}
+                        renderMessageActions={renderMessageActions}
                         runtime={runtime}
                         showIdentity={showIdentity}
                         theme={themeOverride}
