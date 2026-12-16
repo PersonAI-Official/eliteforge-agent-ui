@@ -99,7 +99,15 @@ export function buildAguiRunNotices(events: TranscriptAguiEvent[]): AguiRunNotic
       const value = "value" in event && event.value && typeof event.value === "object"
         ? event.value as Record<string, unknown> : {};
       if (status) {
-        compaction = { ...compaction, kind: "compaction", status, code: typeof value.errorCode === "string" ? value.errorCode : "" };
+        const startsNewCycle = (status === "requested" || status === "started")
+          && (compaction?.status === "completed" || compaction?.status === "failed");
+        const clearStaleBlocks = startsNewCycle || status === "failed";
+        compaction = {
+          ...(clearStaleBlocks ? {} : compaction),
+          kind: "compaction",
+          status,
+          code: typeof value.errorCode === "string" ? value.errorCode : "",
+        };
       }
       if (compaction && (status || event.name === "agent.memory.compaction.details")) {
         const blocks = parseCompactionBlocks(value.blocks);
@@ -107,7 +115,10 @@ export function buildAguiRunNotices(events: TranscriptAguiEvent[]): AguiRunNotic
           const merged = new Map((compaction.blocks ?? []).map(block => [block.id, block]));
           for (const block of blocks) {
             const previous = merged.get(block.id);
-            merged.set(block.id, { ...block, beforeTokens: previous?.beforeTokens ?? block.beforeTokens });
+            const beforeTokens = previous && (block.kind !== "compressed" || block.afterTokens < previous.beforeTokens)
+              ? previous.beforeTokens
+              : block.beforeTokens;
+            merged.set(block.id, { ...block, beforeTokens });
           }
           compaction.blocks = [...merged.values()];
         }
