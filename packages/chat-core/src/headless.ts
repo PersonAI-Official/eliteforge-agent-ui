@@ -8,6 +8,7 @@
  */
 export * from "./types";
 export * from "./annotationTypes";
+export * from "./annotationModel";
 export * from "./chatMessages";
 export * from "./transcript";
 export * from "./runDiagnostic";

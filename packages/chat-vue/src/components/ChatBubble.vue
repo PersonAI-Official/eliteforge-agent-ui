@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<{
   emptyAssistantMessage?: string;
   isStreaming?: boolean;
   processMessage?: boolean;
+  /** List user comments not cited inline, only at the end of the turn's final answer. */
+  showAnnotationCitations?: boolean;
   /** Render the copy/time row; work-rail steps opt out so they reserve no space. */
   showActions?: boolean;
   message: ChatMessage;
@@ -34,7 +36,7 @@ const props = withDefaults(defineProps<{
   locale?: string;
   onDeleteTurn?: (message: ChatMessage) => void;
   deleteTurnLabel?: string;
-}>(), { showActions: true, processMessage: false });
+}>(), { showActions: true, processMessage: false, showAnnotationCitations: true });
 
 const emit = defineEmits<{
   editMessage: [content: string, message: ChatMessage];
@@ -43,7 +45,7 @@ const emit = defineEmits<{
 const isSystemNotice = computed(() => props.message.provenance?.sender.kind.toUpperCase() === "SYSTEM");
 const isUser = computed(() => props.message.role === "USER" && !isSystemNotice.value);
 const missingCitations = computed(() =>
-  isUser.value
+  isUser.value || !props.showAnnotationCitations
     ? []
     : (props.annotations ?? []).filter((annotation) => !props.message.content.includes(`#chat-annotation-${annotation.id}`)),
 );

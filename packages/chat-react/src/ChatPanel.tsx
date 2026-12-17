@@ -5,7 +5,7 @@ import { ChatUserInputGroup } from "./ChatUserInputGroup";
 import { ChatGoalIndicator, type ChatGoalIndicatorProps } from "./ChatGoalIndicator";
 import { WorkTodoCard, WorkTodoSummaryButton } from "./WorkTodoList";
 import { hasPendingBatchItems } from "@personai/agent-ui-chat-core";
-import { chatAnnotationsByMessage, chatAnnotationForHref, chatAnnotationTooltip, mountChatAnnotationSelection, mountChatAnnotationPreviews, openChatAnnotationEditor, defaultChatAnnotationLabels, type ChatAnnotationLabels, type ChatAnnotation } from "@personai/agent-ui-chat-core";
+import { chatAnnotationAnswerMessageIds, chatAnnotationsByMessage, chatAnnotationForHref, chatAnnotationTooltip, mountChatAnnotationSelection, mountChatAnnotationPreviews, openChatAnnotationEditor, defaultChatAnnotationLabels, type ChatAnnotationLabels, type ChatAnnotation } from "@personai/agent-ui-chat-core";
 import { Composer, type ComposerReactProps } from "@personai/agent-ui-composer-react";
 import { messageActorName, messageSenderIsHuman, messageSenderAvatar } from "@personai/agent-ui-chat-core";
 import { interactionMessages, historyWorkGroups, historyWorkCompleted, historyCoversAguiWork, currentAguiTerminalEvent, interactionToolSummary } from "@personai/agent-ui-chat-core";
@@ -570,6 +570,7 @@ function ChatBubble({
   isStreaming = false,
   message,
   processMessage = false,
+  showAnnotationCitations = true,
   showActions = true,
   a2uiSession,
   a2uiDisabled,
@@ -589,6 +590,8 @@ function ChatBubble({
   emptyAssistantMessage?: string;
   isStreaming?: boolean;
   processMessage?: boolean;
+  /** List user comments not cited inline, only at the end of the turn's final answer. */
+  showAnnotationCitations?: boolean;
   /** Render the copy/time row; work-rail steps opt out so they reserve no space. */
   showActions?: boolean;
   message: ChatMessage;
@@ -609,7 +612,7 @@ function ChatBubble({
   const isUser = message.role === "USER" && !isSystemNotice;
   const turnAnnotations = useContext(AnnotationContext);
   const annotationLabels = useContext(AnnotationLabelsContext);
-  const missingCitations = isUser ? [] : turnAnnotations.filter(annotation => !message.content.includes(`#chat-annotation-${annotation.id}`));
+  const missingCitations = isUser || !showAnnotationCitations ? [] : turnAnnotations.filter(annotation => !message.content.includes(`#chat-annotation-${annotation.id}`));
   const actorName = messageActorName(message, currentUserDisplayName);
   const senderAvatar = messageSenderAvatar(message);
   const artifacts = useMemo(() => parseArtifacts(message.artifacts), [message.artifacts]);
@@ -1798,6 +1801,13 @@ export function ChatPanel({
   );
   const workTimeline = useMemo(() => buildTranscriptWorkTimeline(transcriptMessages, presentation, userInputRequests, { showReasoningCards }),
     [transcriptMessages, presentation, userInputRequests, showReasoningCards]);
+  const annotationAnswerIds = useMemo(() => {
+    const finalAnswerIds = new Set<string>();
+    for (const runs of [...workTimeline.before.values(), ...workTimeline.after.values()]) {
+      for (const run of runs) if (run.finalMessageId) finalAnswerIds.add(run.finalMessageId);
+    }
+    return chatAnnotationAnswerMessageIds(transcriptMessages, finalAnswerIds);
+  }, [transcriptMessages, workTimeline]);
   const turnByMessageCode = useMemo(() => {
     const next = new Map<string, string>();
     historyTurns.forEach((turn) => {
@@ -1825,7 +1835,7 @@ export function ChatPanel({
   function renderProcessMessage(message: ChatMessage) {
     return <>
       <StructuredMessageDetails onPreviewImage={(source, alt) => setPreviewImage({ source, alt })} message={message} labels={workRailLabels} historyLabels={historyLabels} locale={locale} hasRunError={workTimeline.managedMessageIds.has(message.messageId) || displayedErrorRuns.has(message.runId ?? "") || lastHistoryErrorByRun.get(message.runId) !== message.messageId} />
-      {message.content.trim() || message.a2ui || message.interactionResponse ? <ChatBubble currentUserDisplayName={currentUserDisplayName} hideMessageIdentity={hideMessageIdentity} processMessage showActions={false} locale={locale}
+      {message.content.trim() || message.a2ui || message.interactionResponse ? <ChatBubble currentUserDisplayName={currentUserDisplayName} hideMessageIdentity={hideMessageIdentity} processMessage showAnnotationCitations={false} showActions={false} locale={locale}
         isStreaming={message.messageId === streamingAssistantMessageCode} message={message} a2uiSession={a2uiSession}
         a2uiDisabled={a2uiDisabled} onA2UIAction={onA2UIAction} onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel} /> : null}
     </>;
@@ -1968,6 +1978,7 @@ export function ChatPanel({
                               currentUserDisplayName={currentUserDisplayName}
                               hideMessageIdentity={hideMessageIdentity}
                               isStreaming={message.messageId === streamingAssistantMessageCode}
+                              showAnnotationCitations={annotationAnswerIds.has(message.messageId)}
                               message={message}
                               a2uiSession={a2uiSession}
                                   a2uiDisabled={a2uiDisabled}

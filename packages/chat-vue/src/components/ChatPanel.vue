@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { chatAnnotationsByMessage, chatAnnotationTooltip, mountChatAnnotationSelection, mountChatAnnotationPreviews, openChatAnnotationEditor, type ChatAnnotation, defaultChatAnnotationLabels } from "@personai/agent-ui-chat-core";
+import { chatAnnotationAnswerMessageIds, chatAnnotationsByMessage, chatAnnotationTooltip, mountChatAnnotationSelection, mountChatAnnotationPreviews, openChatAnnotationEditor, type ChatAnnotation, defaultChatAnnotationLabels } from "@personai/agent-ui-chat-core";
 import { Composer } from "@personai/agent-ui-composer-vue";
 import { ArrowDown, Bot, X } from "lucide-vue-next";
 import {
@@ -214,6 +214,13 @@ const presentation = computed(() =>
   }),
 );
 const workTimeline = computed(() => buildTranscriptWorkTimeline(transcriptMessages.value, presentation.value, props.userInputRequests, { showReasoningCards: props.showReasoningCards }));
+const annotationAnswerIds = computed(() => {
+  const finalAnswerIds = new Set<string>();
+  for (const runs of [...workTimeline.value.before.values(), ...workTimeline.value.after.values()]) {
+    for (const run of runs) if (run.finalMessageId) finalAnswerIds.add(run.finalMessageId);
+  }
+  return chatAnnotationAnswerMessageIds(transcriptMessages.value, finalAnswerIds);
+});
 const historyTurns = computed(() => buildChatHistoryTurns(transcriptMessages.value, presentation.value));
 const messagesById = computed(() => new Map(transcriptMessages.value.map(message => [message.messageId, message])));
 
@@ -341,7 +348,7 @@ onMounted(() => {
                   :labels="props.workRailLabels" :locale="props.locale" :history-labels="props.historyLabels" :user-input-requests="props.userInputRequests">
                   <template #message="{ message: processMessage }">
                     <StructuredMessageDetails @preview-image="openImagePreview" :message="processMessage" :labels="props.historyLabels" :work-rail-labels="props.workRailLabels" :locale="props.locale" :hide-run-error="hasHiddenRunError(processMessage)" />
-                    <ChatBubble v-if="processMessage.content.trim() || processMessage.a2ui || processMessage.interactionResponse" :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(processMessage.messageId)" :message="processMessage" process-message :show-actions="false"
+                    <ChatBubble v-if="processMessage.content.trim() || processMessage.a2ui || processMessage.interactionResponse" :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(processMessage.messageId)" :message="processMessage" process-message :show-annotation-citations="false" :show-actions="false"
                       :hide-message-identity="props.hideMessageIdentity" :current-user-display-name="currentUserDisplayName" :is-streaming="processMessage.messageId === streamingAssistantMessageCode"
                       :on-delete-turn="props.onDeleteTurn" :delete-turn-label="props.deleteTurnLabel" :on-a2-u-i-action="props.onA2UIAction" :a2ui-session="props.a2uiSession" :a2ui-disabled="props.a2uiDisabled"
                       :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale"
@@ -364,6 +371,7 @@ onMounted(() => {
                 v-if="(message.role === 'USER' || !message.history || message.a2ui || message.content.trim() || parseArtifacts(message.artifacts))"
                 :hide-message-identity="props.hideMessageIdentity" :current-user-display-name="currentUserDisplayName"
                 :is-streaming="message.messageId === streamingAssistantMessageCode"
+                :show-annotation-citations="annotationAnswerIds.has(message.messageId)"
                 :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(message.messageId)"
                 :message="message"
                 :on-delete-turn="props.onDeleteTurn" :delete-turn-label="props.deleteTurnLabel" :on-a2-u-i-action="props.onA2UIAction" :a2ui-session="props.a2uiSession" :a2ui-disabled="props.a2uiDisabled"
@@ -383,6 +391,7 @@ onMounted(() => {
                 v-if="(message.role === 'USER' || !message.history || message.a2ui || message.content.trim() || parseArtifacts(message.artifacts))"
                 :hide-message-identity="props.hideMessageIdentity" :current-user-display-name="currentUserDisplayName"
                 :is-streaming="message.messageId === streamingAssistantMessageCode"
+                :show-annotation-citations="annotationAnswerIds.has(message.messageId)"
                 :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(message.messageId)"
                 :message="message"
                 :on-delete-turn="props.onDeleteTurn" :delete-turn-label="props.deleteTurnLabel" :on-a2-u-i-action="props.onA2UIAction" :a2ui-session="props.a2uiSession" :a2ui-disabled="props.a2uiDisabled"
@@ -420,7 +429,7 @@ onMounted(() => {
                 >
                   <template #message="{ message: processMessage }">
                     <StructuredMessageDetails @preview-image="openImagePreview" :message="processMessage" :labels="props.historyLabels" :work-rail-labels="props.workRailLabels" :locale="props.locale" :hide-run-error="hasHiddenRunError(processMessage)" />
-                    <ChatBubble v-if="processMessage.content.trim() || processMessage.a2ui || processMessage.interactionResponse" :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(processMessage.messageId)" :message="processMessage" process-message :show-actions="false"
+                    <ChatBubble v-if="processMessage.content.trim() || processMessage.a2ui || processMessage.interactionResponse" :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(processMessage.messageId)" :message="processMessage" process-message :show-annotation-citations="false" :show-actions="false"
                       :hide-message-identity="props.hideMessageIdentity" :current-user-display-name="currentUserDisplayName" :is-streaming="processMessage.messageId === streamingAssistantMessageCode"
                       :on-delete-turn="props.onDeleteTurn" :delete-turn-label="props.deleteTurnLabel" :on-a2-u-i-action="props.onA2UIAction" :a2ui-session="props.a2uiSession" :a2ui-disabled="props.a2uiDisabled"
                       :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale"

@@ -5,6 +5,7 @@ import {
   type ChatA2uiActionHandler,
   type ChatA2uiSession,
   type ChatAguiStreamEvent,
+  type ChatAnnotationLabels,
   type ChatArtifactAction,
   type ChatArtifactItem,
   type ChatArtifactLabels,
@@ -117,6 +118,9 @@ export interface ChatPanelProps
   onArtifactAction?: (message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) => void | Promise<void>;
   onArtifactPreview?: (message: ChatMessage, item: ChatArtifactItem) => void;
   locale?: string;
+  /** Labels for annotation counts and uncited annotation references. */
+  annotationLabels?: ChatAnnotationLabels;
+  formatAnnotationCount?: (count: number) => string;
   /** Renders host buttons in every non-process message action row below the bubble. */
   renderMessageActions?: (message: ChatMessage) => ReactNode;
   theme?: Partial<ChatReactNativeTheme>;
@@ -175,6 +179,8 @@ export function ChatPanel({
   onArtifactAction,
   onArtifactPreview,
   locale,
+  annotationLabels,
+  formatAnnotationCount,
   renderMessageActions,
   theme: themeOverride,
   style,
@@ -212,8 +218,10 @@ export function ChatPanel({
       <MessageList
         artifactLabels={artifactLabels}
         artifactStates={artifactStates}
+        annotationLabels={annotationLabels}
         contentContainerStyle={contentContainerStyle}
         currentUserDisplayName={currentUserDisplayName}
+        formatAnnotationCount={formatAnnotationCount}
         debugOptions={debugOptions}
         emptyDescription={emptyDescription}
         emptyTitle={emptyTitle}

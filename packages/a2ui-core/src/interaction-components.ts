@@ -33,7 +33,6 @@ export function renderInteraction(ctx: RenderContext, h: Element, props: Record<
         const outcome = typeof decision === "boolean" ? decision ? label("approved", "Approved") : label("rejected", "Rejected") : null;
         return { handled: true, node: h("section", { ...props, "data-agent-motion": "enter", "data-agent-motion-key": JSON.stringify([surfaceId, c.id, scope]), "data-agent-motion-disabled": disabled, "aria-label": label("approvalTitle", "Approve tool execution"), "data-status": expired ? "Expired" : status }, [
             h("header", part("header"), [
-                icon("M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Zm0 5v5m0 3h.01"),
                 h("div", {}, [h("strong", {}, [label("approvalTitle", "Approve tool execution")]), h("code", part("tool"), [tool])]),
                 h("span", part("meta"), [
                     Number.isInteger(details.batch?.index) ? h("span", part("index"), ["#" + (details.batch.index + 1)]) : null,

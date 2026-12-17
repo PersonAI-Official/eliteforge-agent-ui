@@ -18,7 +18,7 @@ peer dependencies：`react`（>= 19.2）、`react-native`（>= 0.70）。不导�
 | --- | --- |
 | `ChatPanel` | 头部 + `MessageList` + 待回答审批卡 + `Composer`（透传工作轨标签、live/protocol AG-UI 事件与输入队列/附件/建议/等待原因） |
 | `MessageList` | `FlatList` 虚拟化消息列表，与 `chat-react` 共用 `interactionMessages`、`historyWorkGroups`、`buildTranscriptWorkTimeline`、异步通知折叠与空态滚底逻辑 |
-| `MessageBubble` | 区分人类用户与 `SYSTEM` 通知（`provenance.sender.kind === "SYSTEM"`），渲染身份/时间、Markdown 正文、`AsyncTaskNoticeNativeCard`、附件名、交付文件列表、内嵌 A2UI 表面 |
+| `MessageBubble` | 区分人类用户与 `SYSTEM` 通知（`provenance.sender.kind === "SYSTEM"`），渲染身份/时间、Markdown 正文、批注计数与最终答复的未引用批注标签、`AsyncTaskNoticeNativeCard`、附件名、交付文件列表、内嵌 A2UI 表面 |
 | `WorkRail` 组件集 | `HistoryWorkRail`、`AguiRunWorkRail`、`ToolGroupCard`、`ReasoningCard`、`WorkTodoCard`、`WorkTodoSummaryButton`、`StructuredMessageDetails`、`WaitingRail`（与 Web 工作轨/待办/去重规则一致） |
 | `ArtifactList` | 交付文件行：标题、折叠、逐条状态/重试与内联动作按钮；不打开 URL |
 | `Composer` | 与 React/Vue 对齐的输入组件：附件、队列、建议、`steer`/`queue` 模式、`composerHeader`/`footerAddon`、`render*` 扩展位与 `clipboard` 适配器 |
@@ -57,6 +57,18 @@ import type { ChatMessage } from "@personai/agent-ui-chat-core/headless";
 `ToolCard` 也接受可选的 `labels: ChatWorkRailLabels`，宿主可在其中提供 `tool.resolveName` 覆盖工具标题；默认标题与 Web 相同，来自 `toolCommandCountLabel` / `toolDisplayName`。`result` 只用于判断顶层 `isError`，不会展示原始输出。
 
 `ChatPanel`、`MessageList` 与 `MessageBubble` 支持 `renderMessageActions(message)`，在每条非工作轨消息气泡下方渲染宿主自定义操作按钮（与 `chat-react` 的 `renderMessageActions` 和 `chat-vue` 的 `#messageActions` 对齐）。该能力从当前源码开始提供，消费方需安装包含该变更的 npm 版本。
+
+## 消息批注
+
+`ChatPanel` / `MessageList` 会从 `ChatMessage.annotations` 派生同一用户轮次的批注映射，并传给 `MessageBubble`：
+
+- 用户消息显示批注计数，可用 `formatAnnotationCount(count)` 覆盖文案；`annotationLabels` 可覆盖批注标签和可访问性文案。
+- 只有该轮最终答复末尾显示未在正文内联引用（`#chat-annotation-<id>`）的批注标签；过程消息和其他中间助手消息不显示。
+- 单独使用 `MessageBubble` 时，传入当前轮次的 `annotations`、`annotationLabels` 与 `showAnnotationCitations`；只有调用方确认为最终答复时才将 `showAnnotationCitations` 设为 `true`。
+- `chat-core/headless` 导出平台无关的 `chatAnnotationsByMessage`、`chatAnnotationAnswerMessageIds`、`chatAnnotationTooltip` 和 `chatAnnotationForHref`。`MessageList` 用工作轨解析出的 `finalMessageId` 计算最终答复；没有工作轨数据的普通消息列表回退到该轮最后一条助手消息。
+- 文本划线选择、评论编辑与待发送批注仍是 Web 专属能力；RN 只展示消息数据里已有的批注。
+
+该能力从当前源码开始提供，消费方需安装包含该变更的 npm 版本。
 
 ## 交付文件
 
@@ -105,5 +117,5 @@ import type { ChatMessage } from "@personai/agent-ui-chat-core/headless";
 
 - 不依赖 `chat-react`、`a2ui-react`、`react-markdown`、`lucide-react` 或任何 CSS。
 - Markdown 由本包内置的 RN 渲染器提供：标题、粗体/斜体/删除线、行内与代码块、列表、引用、链接和 GFM 表格；不抓取远程图片，HTML 不渲染。
-- Mermaid、文本批注选择、历史侧栏和悬浮窗口仍是 Web 专属能力，本包不提供。
+- Mermaid、文本批注的划线选择/编辑/待发送区、历史侧栏和悬浮窗口仍是 Web 专属能力；RN 只展示消息上已有的批注计数与最终答复的未引用批注标签。
 - 完整接入与宿主对接约定见 [React Native 聊天与 A2UI](../../docs/react-native.md)。

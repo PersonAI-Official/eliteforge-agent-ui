@@ -1868,7 +1868,7 @@
 .ef-chat__artifacts-item {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
   min-width: 0;
@@ -1914,6 +1914,7 @@
   flex: none;
   flex-wrap: wrap;
   align-items: center;
+  align-self: center;
   gap: 4px;
 }
 .ef-chat__artifacts-action,
@@ -1937,6 +1938,46 @@
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
+}
+.ef-chat__artifacts-action,
+.ef-chat__artifacts-retry,
+.ef-chat__artifacts-menu-button {
+  position: relative;
+  flex: none;
+  width: var(--agent-ui-control-height, 28px);
+  height: var(--agent-ui-control-height, 28px);
+  padding: 0;
+}
+.ef-chat__artifacts-action::after,
+.ef-chat__artifacts-retry::after,
+.ef-chat__artifacts-menu-button::after {
+  content: attr(aria-label);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 10;
+  visibility: hidden;
+  padding: 4px 8px;
+  border: 1px solid var(--agent-ui-chat-border);
+  border-radius: var(--agent-ui-control-radius, 6px);
+  background: var(--agent-ui-chat-surface-strong);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  color: var(--agent-ui-chat-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+.ef-chat__artifacts-action:hover:not(:disabled)::after,
+.ef-chat__artifacts-action:focus-visible::after,
+.ef-chat__artifacts-retry:hover:not(:disabled)::after,
+.ef-chat__artifacts-retry:focus-visible::after,
+.ef-chat__artifacts-menu-button:hover:not(:disabled)::after,
+.ef-chat__artifacts-menu-button:focus-visible::after {
+  visibility: visible;
+  opacity: 1;
 }
 .ef-chat__artifacts-action:hover:not(:disabled),
 .ef-chat__artifacts-retry:hover:not(:disabled),
@@ -1975,7 +2016,7 @@
   position: relative;
 }
 .ef-chat__artifacts-menu-button {
-  padding: 3px 6px;
+  padding: 0;
 }
 .ef-chat__artifacts-menu {
   position: absolute;

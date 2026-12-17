@@ -125,34 +125,34 @@ export function ChatArtifacts({
               <div className="ef-chat__artifacts-actions">
                 {failed && retryAction ? (
                   <button
+                    aria-label={labels.retry}
                     className="ef-chat__artifacts-retry"
                     type="button"
                     onClick={() => dispatch(item, retryAction)}
                   >
                     <RotateCcw aria-hidden="true" size={14} />
-                    <span>{labels.retry}</span>
                   </button>
                 ) : null}
                 {primary ? (
                   <button
+                    aria-label={labels.action(primary)}
                     className="ef-chat__artifacts-action ef-chat__artifacts-action--primary"
                     type="button"
                     disabled={pending}
                     onClick={() => dispatch(item, primary)}
                   >
                     {actionIcon(primary)}
-                    <span>{labels.action(primary)}</span>
                   </button>
                 ) : null}
                 {secondary ? (
                   <button
+                    aria-label={labels.action(secondary)}
                     className="ef-chat__artifacts-action ef-chat__artifacts-action--primary"
                     type="button"
                     disabled={pending}
                     onClick={() => dispatch(item, secondary)}
                   >
                     {actionIcon(secondary)}
-                    <span>{labels.action(secondary)}</span>
                   </button>
                 ) : null}
                 {overflow.length ? (
@@ -173,7 +173,6 @@ export function ChatArtifacts({
                       aria-label={labels.actions}
                       className="ef-chat__artifacts-menu-button"
                       disabled={pending}
-                      title={labels.actions}
                       type="button"
                       onClick={() => setOpenMenuId((current) => current === item.id ? null : item.id)}
                     >

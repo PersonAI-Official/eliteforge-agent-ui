@@ -1,6 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
+  chatAnnotationTooltip,
+  defaultChatAnnotationLabels,
   formatTime,
   messageActorName,
   parseArtifacts,
@@ -9,6 +11,8 @@ import {
   type ChatA2uiSession,
   type ChatArtifactAction,
   type ChatArtifactItem,
+  type ChatAnnotation,
+  type ChatAnnotationLabels,
   type ChatArtifactLabels,
   type ChatMessage,
   type AsyncTaskNotice,
@@ -32,6 +36,12 @@ export interface MessageBubbleProps {
   showIdentity?: boolean;
   currentUserDisplayName?: string;
   processMessage?: boolean;
+  /** Annotations of the owning user turn, resolved by `chatAnnotationsByMessage`. */
+  annotations?: ChatAnnotation[];
+  annotationLabels?: ChatAnnotationLabels;
+  formatAnnotationCount?: (count: number) => string;
+  /** List user comments not cited inline, only at the end of the turn's final answer. */
+  showAnnotationCitations?: boolean;
   emptyAssistantMessage?: string;
   runtime?: ChatA2uiSession;
   onA2UIAction?: ChatA2uiActionHandler;
@@ -51,6 +61,10 @@ function messageBody(message: ChatMessage): string {
     return response.rows.map((row) => `${row.label}: ${row.value}`).join(" · ");
   }
   return message.content;
+}
+
+function defaultFormatAnnotationCount(count: number): string {
+  return `${count} annotation${count === 1 ? "" : "s"}`;
 }
 
 function attachmentLabels(message: ChatMessage): string {
@@ -188,6 +202,10 @@ export function MessageBubble({
   showIdentity = false,
   currentUserDisplayName,
   processMessage = false,
+  annotations,
+  annotationLabels = defaultChatAnnotationLabels,
+  formatAnnotationCount = defaultFormatAnnotationCount,
+  showAnnotationCitations = true,
   emptyAssistantMessage,
   runtime,
   onA2UIAction,
@@ -211,6 +229,10 @@ export function MessageBubble({
   const user = message.role === "USER" && !isSystemNotice;
   const actorName = messageActorName(message, currentUserDisplayName);
   const rawBody = messageBody(message);
+  const turnAnnotations = annotations ?? message.annotations ?? [];
+  const missingCitations = user || processMessage || !showAnnotationCitations
+    ? []
+    : turnAnnotations.filter((annotation) => !message.content.includes(`#chat-annotation-${annotation.id}`));
   const body =
     rawBody || user || message.a2ui || artifacts || !emptyAssistantMessage
       ? rawBody
@@ -244,6 +266,14 @@ export function MessageBubble({
           {`${actorName} · ${formatTime(message.createdAt)}`}
         </Text>
       ) : null}
+      {user && turnAnnotations.length ? (
+        <Text
+          accessibilityLabel={turnAnnotations.map((annotation) => chatAnnotationTooltip(annotation, annotationLabels)).join("\n\n")}
+          style={[chatMetaTextStyle(theme), { marginBottom: 3 }]}
+        >
+          {formatAnnotationCount(turnAnnotations.length)}
+        </Text>
+      ) : null}
       {body ? (
         <View
           style={{
@@ -270,6 +300,19 @@ export function MessageBubble({
           ) : (
             <Markdown content={body} theme={theme} />
           )}
+        </View>
+      ) : null}
+      {!user && missingCitations.length ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
+          {missingCitations.map((annotation) => (
+            <Text
+              key={annotation.id}
+              accessibilityLabel={chatAnnotationTooltip(annotation, annotationLabels)}
+              style={[chatMetaTextStyle(theme), { textDecorationLine: "underline" }]}
+            >
+              {annotationLabels.annotation(turnAnnotations.indexOf(annotation) + 1)}
+            </Text>
+          ))}
         </View>
       ) : null}
       {attachments ? (

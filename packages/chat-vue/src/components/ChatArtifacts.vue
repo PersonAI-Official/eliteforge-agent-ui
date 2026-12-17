@@ -130,32 +130,32 @@ function closeMenuOnBlur(event: FocusEvent, itemId: string) {
         <div class="ef-chat__artifacts-actions">
           <button
             v-if="stateOf(item) === 'failed' && retryActionFor(item)"
+            :aria-label="labels.retry"
             class="ef-chat__artifacts-retry"
             type="button"
             @click="dispatch(item, retryActionFor(item))"
           >
             <RotateCcw aria-hidden="true" :size="14" />
-            <span>{{ labels.retry }}</span>
           </button>
           <button
             v-if="primaryAction(item)"
+            :aria-label="primaryActionLabel(item)"
             class="ef-chat__artifacts-action ef-chat__artifacts-action--primary"
             type="button"
             :disabled="stateOf(item) === 'pending'"
             @click="dispatch(item, primaryAction(item))"
           >
             <component :is="actionIcon(primaryAction(item))" aria-hidden="true" :size="14" />
-            <span>{{ primaryActionLabel(item) }}</span>
           </button>
           <button
             v-if="secondaryAction(item)"
+            :aria-label="secondaryActionLabel(item)"
             class="ef-chat__artifacts-action ef-chat__artifacts-action--primary"
             type="button"
             :disabled="stateOf(item) === 'pending'"
             @click="dispatch(item, secondaryAction(item))"
           >
             <component :is="actionIcon(secondaryAction(item))" aria-hidden="true" :size="14" />
-            <span>{{ secondaryActionLabel(item) }}</span>
           </button>
           <div
             v-if="overflowActions(item).length"
@@ -169,7 +169,6 @@ function closeMenuOnBlur(event: FocusEvent, itemId: string) {
               :aria-label="labels.actions"
               class="ef-chat__artifacts-menu-button"
               :disabled="stateOf(item) === 'pending'"
-              :title="labels.actions"
               type="button"
               @click="openMenuId = openMenuId === item.id ? null : item.id"
             >

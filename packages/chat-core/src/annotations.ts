@@ -1,4 +1,3 @@
-import type { ChatMessage } from "./types";
 import {
   defaultChatAnnotationLabels,
   type ChatAnnotation,
@@ -8,25 +7,7 @@ import {
 /** Stored in ordinary message content so adapters persist and deliver the same context. */
 export { defaultChatAnnotationLabels, zhChatAnnotationLabels } from "./annotationTypes";
 export type { ChatAnnotation, ChatAnnotationLabels } from "./annotationTypes";
-
-/** Resolve citations only inside the originating user turn, including streamed replies. */
-export function chatAnnotationsByMessage(messages: readonly ChatMessage[]): Map<string, ChatAnnotation[]> {
-  const result = new Map<string, ChatAnnotation[]>();
-  let annotations: ChatAnnotation[] = [];
-  for (const message of messages) {
-    if (message.role === "USER" && !message.interactionResponse) annotations = message.annotations ?? [];
-    result.set(message.messageId, annotations);
-  }
-  return result;
-}
-
-export function chatAnnotationTooltip(annotation: ChatAnnotation, labels: ChatAnnotationLabels = defaultChatAnnotationLabels): string {
-  return `${labels.selectedText}:\n${annotation.selectedText}\n\n${labels.userComment}:\n${annotation.comment}`;
-}
-
-export function chatAnnotationForHref(href: string | undefined, annotations: readonly ChatAnnotation[]): ChatAnnotation | undefined {
-  return annotations.find(item => href === `#chat-annotation-${item.id}`);
-}
+export { chatAnnotationAnswerMessageIds, chatAnnotationsByMessage, chatAnnotationForHref, chatAnnotationTooltip } from "./annotationModel";
 
 /** Selection is restricted to a single message body, never controls, tools or the composer. */
 export function selectedChatText(root: HTMLElement): { messageId: string; selectedText: string; rect: DOMRect } | null {

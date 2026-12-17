@@ -217,6 +217,7 @@ interface ChatArtifacts {
 - 未知 `version`、非数组 `items` 或缺少 `id` / `display` 的条目不会渲染；`parseArtifacts` 防御式解析且从不抛错。空 `items` 不渲染。
 - 条目已由宿主合并去重，组件保持原顺序。超过 `ARTIFACT_COLLAPSED_COUNT`（4）项时折叠，并提供“全部 N 项 / 收起”切换。
 - `states` 按条目 id 标记 `pending` / `failed`；失败时显示重试，重试重复上次动作（没有历史动作时使用主按钮）。
+- Web 端卡片内的内联动作与失败重试是垂直居中的纯图标按钮，动作文案只在悬停或键盘聚焦时显示，并保留 `aria-label`；溢出菜单项保留文字。
 
 adapter 新增可选的交付文件能力。只有后端和当前客户端都能处理实际动作时才声明 `supportsArtifacts`：
 

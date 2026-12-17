@@ -3,6 +3,9 @@ import { FlatList, Text, View } from "react-native";
 import {
   buildTranscriptPresentation,
   buildTranscriptWorkTimeline,
+  chatAnnotationAnswerMessageIds,
+  chatAnnotationsByMessage,
+  defaultChatAnnotationLabels,
   defaultHistoryLabels,
   describeDebugEvent,
   historyEventRunId,
@@ -14,6 +17,7 @@ import {
   type ChatA2uiActionHandler,
   type ChatA2uiSession,
   type ChatAguiStreamEvent,
+  type ChatAnnotationLabels,
   type ChatArtifactAction,
   type ChatArtifactItem,
   type ChatArtifactLabels,
@@ -54,6 +58,8 @@ export interface MessageListProps {
   onArtifactAction?: (message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) => void | Promise<void>;
   onArtifactPreview?: (message: ChatMessage, item: ChatArtifactItem) => void;
   locale?: string;
+  annotationLabels?: ChatAnnotationLabels;
+  formatAnnotationCount?: (count: number) => string;
   /** Renders host buttons in every non-process message action row below the bubble. */
   renderMessageActions?: (message: ChatMessage) => ReactNode;
   sending?: boolean;
@@ -98,6 +104,8 @@ export function MessageList({
   onArtifactAction,
   onArtifactPreview,
   locale,
+  annotationLabels = defaultChatAnnotationLabels,
+  formatAnnotationCount,
   renderMessageActions,
   sending = false,
   streamingAssistantMessageCode: activeStreamingAssistantMessageCode,
@@ -210,6 +218,14 @@ export function MessageList({
     () => buildTranscriptWorkTimeline(transcriptMessages, presentation, userInputRequests, { showReasoningCards }),
     [transcriptMessages, presentation, userInputRequests, showReasoningCards],
   );
+  const annotationMap = useMemo(() => chatAnnotationsByMessage(messages), [messages]);
+  const annotationAnswerIds = useMemo(() => {
+    const finalAnswerIds = new Set<string>();
+    for (const runs of [...workTimeline.before.values(), ...workTimeline.after.values()]) {
+      for (const run of runs) if (run.finalMessageId) finalAnswerIds.add(run.finalMessageId);
+    }
+    return chatAnnotationAnswerMessageIds(transcriptMessages, finalAnswerIds);
+  }, [transcriptMessages, workTimeline]);
 
   const hasRunError = (message: ChatMessage): boolean =>
     workTimeline.managedMessageIds.has(message.messageId) ||
@@ -228,9 +244,12 @@ export function MessageList({
       />
       {message.content.trim() || message.a2ui || message.interactionResponse || parseArtifacts(message.artifacts) ? (
         <MessageBubble
+          annotationLabels={annotationLabels}
+          annotations={annotationMap.get(message.messageId)}
           artifactLabels={artifactLabels}
           artifactStates={artifactStates}
           currentUserDisplayName={currentUserDisplayName}
+          formatAnnotationCount={formatAnnotationCount}
           locale={locale}
           message={message}
           onA2UIAction={onA2UIAction}
@@ -238,6 +257,7 @@ export function MessageList({
           onArtifactPreview={onArtifactPreview}
           processMessage
           runtime={runtime}
+          showAnnotationCitations={false}
           showIdentity={showIdentity}
           theme={themeOverride}
         />
@@ -373,9 +393,12 @@ export function MessageList({
                       theme={theme}
                     />
                     <MessageBubble
+                      annotationLabels={annotationLabels}
+                      annotations={annotationMap.get(message.messageId)}
                       artifactLabels={artifactLabels}
                       artifactStates={artifactStates}
                       currentUserDisplayName={currentUserDisplayName}
+                      formatAnnotationCount={formatAnnotationCount}
                       locale={locale}
                       message={message}
                       onA2UIAction={onA2UIAction}
@@ -383,6 +406,7 @@ export function MessageList({
                       onArtifactPreview={onArtifactPreview}
                       renderMessageActions={renderMessageActions}
                       runtime={runtime}
+                      showAnnotationCitations={annotationAnswerIds.has(message.messageId)}
                       showIdentity={showIdentity}
                       theme={themeOverride}
                     />
@@ -399,9 +423,12 @@ export function MessageList({
                     />
                     {!skipEmptyHistory ? (
                       <MessageBubble
+                        annotationLabels={annotationLabels}
+                        annotations={annotationMap.get(message.messageId)}
                         artifactLabels={artifactLabels}
                         artifactStates={artifactStates}
                         currentUserDisplayName={currentUserDisplayName}
+                        formatAnnotationCount={formatAnnotationCount}
                         locale={locale}
                         message={message}
                         onA2UIAction={onA2UIAction}
@@ -409,6 +436,7 @@ export function MessageList({
                         onArtifactPreview={onArtifactPreview}
                         renderMessageActions={renderMessageActions}
                         runtime={runtime}
+                        showAnnotationCitations={annotationAnswerIds.has(message.messageId)}
                         showIdentity={showIdentity}
                         theme={themeOverride}
                       />
