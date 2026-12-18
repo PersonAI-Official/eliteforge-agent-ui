@@ -15,6 +15,7 @@ import {
   extractWorkTodosFromHistoryMessages,
   extractWorkTodosFromTimelineItems,
   historyEventRunId,
+  historyRunFailure,
   historyToolResult,
   historyWorkCompleted,
   isAguiCancellationEvent,
@@ -588,7 +589,7 @@ export function StructuredMessageDetails({
   const blocks = view.message.content.filter(
     (block) => block.type === "Json" || block.type === "Media" || block.type === "Resource",
   );
-  const showError = !workOnly && message.role === "ASSISTANT" && Boolean(view.run?.error) && !hasRunError;
+  const showError = !workOnly && message.role === "ASSISTANT" && Boolean(historyRunFailure(view.run)) && !hasRunError;
   if (workOnly ? (!showReasoningCards || !reasoning.trim()) && !view.tools.length : !blocks.length && view.message.structured == null && !showError) {
     return null;
   }
@@ -805,7 +806,7 @@ export function AguiRunWorkRail({
     const built = buildAguiRunNotices(events);
     const error = timeline?.messages.find(
       (message) =>
-        message.history?.run?.error &&
+        historyRunFailure(message.history?.run) &&
         !events.some(
           (event) => isAguiCancellationEvent(event) && historyEventRunId(event) === message.runId,
         ),

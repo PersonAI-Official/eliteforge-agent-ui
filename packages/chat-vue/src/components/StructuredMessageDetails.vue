@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { chatErrorPresentation, defaultHistoryLabels, historyToolResult, historyBlockUrl, type ChatHistoryLabels, type ChatMessage, type ChatWorkRailLabels, type ToolWorkCard } from "@personai/agent-ui-chat-core";
+import { chatErrorPresentation, defaultHistoryLabels, historyRunFailure, historyToolResult, historyBlockUrl, type ChatHistoryLabels, type ChatMessage, type ChatWorkRailLabels, type ToolWorkCard } from "@personai/agent-ui-chat-core";
 import ReasoningCard from "./ReasoningCard.vue";
 import ToolCard from "./ToolCard.vue";
 const props = defineProps<{ message: ChatMessage; workOnly?: boolean; showReasoningCards?: boolean; labels?: ChatHistoryLabels; workRailLabels?: ChatWorkRailLabels; hideRunError?: boolean; locale?: string }>();
@@ -11,7 +11,7 @@ const errorFallback = computed(() => props.workRailLabels?.failed ?? labels.valu
 const error = computed(() => chatErrorPresentation(view.value?.run?.error ?? "", errorFallback.value));
 const reasoning = computed(() => view.value?.message.content.filter((b) => b.type === "Reasoning").map((b) => "text" in b ? b.text : "").join("") ?? "");
 const contentBlocks = computed(() => view.value?.message.content.filter((b) => b.type === "Json" || b.type === "Media" || b.type === "Resource") ?? []);
-const showError = computed(() => Boolean(!props.workOnly && props.message.role === "ASSISTANT" && view.value?.run?.error && !props.hideRunError));
+const showError = computed(() => Boolean(!props.workOnly && props.message.role === "ASSISTANT" && historyRunFailure(view.value?.run) && !props.hideRunError));
 const hasVisibleContent = computed(() => Boolean(
   view.value && (props.workOnly
     ? ((props.showReasoningCards !== false && reasoning.value.trim()) || view.value.tools.length)

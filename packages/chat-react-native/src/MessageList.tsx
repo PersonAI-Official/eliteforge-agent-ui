@@ -9,6 +9,7 @@ import {
   defaultHistoryLabels,
   describeDebugEvent,
   historyEventRunId,
+  historyRunFailure,
   historyWorkGroups,
   interactionMessages,
   isAguiPresentationFailureEvent,
@@ -167,7 +168,7 @@ export function MessageList({
     () =>
       new Map(
         transcriptMessages
-          .filter((message) => message.role === "ASSISTANT" && message.history?.run?.error)
+          .filter((message) => message.role === "ASSISTANT" && historyRunFailure(message.history?.run))
           .map((message) => [message.runId, message.messageId]),
       ),
     [transcriptMessages],
@@ -313,7 +314,7 @@ export function MessageList({
           const blocks = message.history.message.content.some(
             (block) => block.type === "Json" || block.type === "Media" || block.type === "Resource",
           );
-          const showErr = message.role === "ASSISTANT" && Boolean(message.history.run?.error) && !hasRunError(message);
+          const showErr = message.role === "ASSISTANT" && Boolean(historyRunFailure(message.history.run)) && !hasRunError(message);
           return blocks || message.history.message.structured != null || showErr;
         }
         return true;

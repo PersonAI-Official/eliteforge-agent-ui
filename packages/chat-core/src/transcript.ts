@@ -6,6 +6,7 @@ import {
   truncateLabel,
 } from "./display";
 import { CONTEXT_COMPACTION_STEP, historyEventRunId, type SessionHistory } from "./history";
+import { isChatCancellationError } from "./errorPresentation";
 import { metadataRecordWith } from "./eventMetadata";
 import { parseChatRunDiagnostic } from "./runDiagnostic";
 import { parseCompactionBlocks, type ChatCompactionBlock } from "./compaction";
@@ -54,8 +55,10 @@ export function isAguiPresentationFailureEvent(event: TranscriptAguiEvent): bool
     || ("code" in event && event.code === "CHAT_STREAM_COMPLETION_UNAVAILABLE" && "productCompletionError" in event && event.productCompletionError !== null && typeof event.productCompletionError === "object");
 }
 export function isAguiCancellationEvent(event: TranscriptAguiEvent): boolean {
-  return aguiEventType(event).toUpperCase() === "RUN_ERROR"
-    && "code" in event && event.code === "AGENT_CANCELLED";
+  return aguiEventType(event).toUpperCase() === "RUN_ERROR" && isChatCancellationError(
+    "message" in event && typeof event.message === "string" ? event.message : "",
+    "code" in event && typeof event.code === "string" ? event.code : "",
+  );
 }
 export function isAguiExecutionTerminalEvent(event: TranscriptAguiEvent): boolean {
   const type=aguiEventType(event).toUpperCase();

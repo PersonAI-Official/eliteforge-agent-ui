@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { CheckCircle2, CircleAlert, LoaderCircle, Square } from "lucide-vue-next";
 import { computed } from "vue";
-import { buildAguiRunNotices, chatErrorPresentation, compactionBlockLabel, historyEventRunId, isAguiCancellationEvent, type ChatMessage, type ChatWorkRailLabels, type TranscriptAguiEvent } from "@personai/agent-ui-chat-core";
+import { buildAguiRunNotices, chatErrorPresentation, compactionBlockLabel, historyEventRunId, historyRunFailure, isAguiCancellationEvent, type ChatMessage, type ChatWorkRailLabels, type TranscriptAguiEvent } from "@personai/agent-ui-chat-core";
 const props = defineProps<{ events: TranscriptAguiEvent[]; messages?: ChatMessage[]; labels: ChatWorkRailLabels }>();
 const notices = computed(() => {
   const notices = buildAguiRunNotices(props.events);
-  const error = props.messages?.find(message => message.history?.run?.error && !props.events.some(event =>
+  const error = props.messages?.find(message => historyRunFailure(message.history?.run) && !props.events.some(event =>
     isAguiCancellationEvent(event) && historyEventRunId(event) === message.runId))?.history?.run?.error;
   if (error && !notices.some(notice => notice.kind === "runError" && notice.code !== "AGENT_AGUI_REPLAY_INCOMPLETE"))
     notices.push({ kind: "runError", code: "HISTORY_RUN_ERROR", message: error });

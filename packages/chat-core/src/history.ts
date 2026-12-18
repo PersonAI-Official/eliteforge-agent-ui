@@ -46,6 +46,10 @@ export interface HistoryRun {
   id: string; sessionId: string; parentRunId: string | null; rootRunId: string; status: HistoryStatus;
   startedAtMs: number; finishedAtMs: number | null; error: string | null;
 }
+/** Only failed runs have a failure to report; interrupted runs also record why they stopped. */
+export function historyRunFailure(run: Pick<HistoryRun, "status" | "error"> | null | undefined): string {
+  return run?.status === "Failed" ? run.error ?? "" : "";
+}
 export interface HistoryCursor { sessionId: string; version: string; before: number }
 export interface HistoryQuery { limit: number; cursor: HistoryCursor | null }
 export interface SessionHistory {

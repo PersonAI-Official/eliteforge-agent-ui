@@ -12,6 +12,7 @@ import {
   historyWorkGroups,
   historyCoversAguiWork,
   historyEventRunId,
+  historyRunFailure,
   isAguiPresentationFailureEvent,
   defaultHistoryLabels,
   describeDebugEvent,
@@ -181,7 +182,7 @@ const historyWorkNoticeIds = computed(() => {
 });
 const lastHistoryErrorByRun = computed(() => new Map(
   transcriptMessages.value
-    .filter((message) => message.role === "ASSISTANT" && message.history?.run?.error)
+    .filter((message) => message.role === "ASSISTANT" && historyRunFailure(message.history?.run))
     .map((message) => [message.runId, message.messageId]),
 ));
 const displayedErrorRuns = computed(() => {

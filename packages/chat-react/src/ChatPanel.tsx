@@ -41,6 +41,7 @@ import {
 import {
   chatErrorPresentation,
   historyEventRunId,
+  historyRunFailure,
   aguiEventRunId,
   isAguiCancellationEvent,
   isAguiPresentationFailureEvent,
@@ -1193,7 +1194,7 @@ function StructuredMessageDetails({ message, workOnly = false, showReasoningCard
   if (!view) return null;
   const reasoning = view.message.content.filter((b) => b.type === "Reasoning").map((b) => "text" in b ? b.text : "").join("");
   const blocks = view.message.content.filter((b) => b.type === "Json" || b.type === "Media" || b.type === "Resource");
-  const showError = !workOnly && message.role === "ASSISTANT" && !!view.run?.error && !hasRunError;
+  const showError = !workOnly && message.role === "ASSISTANT" && !!historyRunFailure(view.run) && !hasRunError;
   // Empty history sections are flex children: each one used to add another
   // transcript gap after tool-only steps, pushing the pending question away.
   if (workOnly ? (!showReasoningCards || !reasoning.trim()) && !view.tools.length : !blocks.length && view.message.structured == null && !showError) return null;
@@ -1292,7 +1293,7 @@ function AguiRunWorkRail({
 }) {
   const notices = useMemo(() => {
     const notices = buildAguiRunNotices(events);
-    const error = timeline?.messages.find(message => message.history?.run?.error && !events.some(event =>
+    const error = timeline?.messages.find(message => historyRunFailure(message.history?.run) && !events.some(event =>
       isAguiCancellationEvent(event) && historyEventRunId(event) === message.runId))?.history?.run?.error;
     if (error && !notices.some(notice => notice.kind === "runError" && notice.code !== "AGENT_AGUI_REPLAY_INCOMPLETE"))
       notices.push({ kind: "runError", code: "HISTORY_RUN_ERROR", message: error });
@@ -1761,7 +1762,7 @@ export function ChatPanel({
     return ids;
   }, [historyWork, locale]);
   const lastHistoryErrorByRun = useMemo(() => new Map(transcriptMessages
-    .filter(message => message.role === "ASSISTANT" && message.history?.run?.error)
+    .filter(message => message.role === "ASSISTANT" && historyRunFailure(message.history?.run))
     .map(message => [message.runId, message.messageId])), [transcriptMessages]);
   const displayedErrorRuns = useMemo(() => {
     const runs = new Set<string>();

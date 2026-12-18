@@ -49,9 +49,18 @@ const legacyErrorCodes: Record<string, string> = {
   "agent run exceeded max tool calls": "TOOL_CALL_LIMIT",
   "agent run cancelled": "CANCELLED",
   "agent run was stopped": "AGENT_RUN_STOPPED",
+  "run was cancelled": "CANCELLED",
   "failed to fetch": "NETWORK_ERROR",
   "fetch failed": "NETWORK_ERROR",
   "network request failed": "NETWORK_ERROR",
   "networkerror when attempting to fetch resource.": "NETWORK_ERROR",
   "load failed": "NETWORK_ERROR",
 };
+
+const cancellationCodes = new Set(["AGENT_CANCELLED", "AGENT_RUN_STOPPED", "CANCELLED"]);
+
+/** Cancellation stays a stop even when an older host omits the code or uses the legacy code. */
+export function isChatCancellationError(raw: string, code = ""): boolean {
+  return cancellationCodes.has(code.trim().toUpperCase())
+    || cancellationCodes.has(legacyErrorCodes[raw.trim().toLowerCase()] ?? "");
+}

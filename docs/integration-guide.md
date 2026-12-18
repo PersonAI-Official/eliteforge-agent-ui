@@ -426,6 +426,8 @@ RUN_ERROR + diagnostic → chat-core 校验 → runError notice → 内置 Trace
 
 诊断来自事件，历史投影的 `HistoryRun.error` 不包含 trace 信息。宿主若要在刷新后仍保留链路入口，需要在历史响应中携带自己的诊断字段，或继续通过协议事件回放恢复。
 
+只有 `HistoryRun.status === "Failed"` 的运行才显示运行失败通知和错误详情。用户手动停止的运行在历史中是 `Interrupted`，即使带有 `error`（例如 `run was cancelled`）也只显示中性的停止状态；`RUN_ERROR` 的 `AGENT_CANCELLED`、`AGENT_RUN_STOPPED` 与 `CANCELLED` 同样归为停止。`historyRunFailure(run)` 封装了“仅失败运行有失败文案”的判断，`isChatCancellationError(raw, code)` 判断取消代码与旧宿主的取消文案，React、Vue 与 React Native 的工作轨共用它们。该修复当前仅在源码中，尚未包含在 `1.0.0-preview.41` 的 npm 发布中。
+
 ### 图片附件与历史回放
 
 图片附件和结构化历史中的 `Media` 图片默认使用紧凑缩略图，点击后通过 ChatPanel 的图片预览层查看原图，可用关闭按钮或 Escape 退出。批注图片保留原始 URL、内容和元数据，不把缩略图尺寸传给模型，也不修改历史记录。实时附件与重新加载的历史使用相同的尺寸变量。
