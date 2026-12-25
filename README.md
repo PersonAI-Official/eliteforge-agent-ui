@@ -56,7 +56,7 @@ React/Vue 聊天演示使用 `chat-core` 的模拟 adapter，可创建会话、�
 
 ## 构建与发布
 
-所有包使用 `@personai/agent-ui-*` 命名空间，发布到公共 npm。当前仓库源码及包清单采用 [GNU Affero General Public License v3.0](LICENSE)（`AGPL-3.0-only`）；已发布 npm 版本以对应版本随包分发的许可证为准。A2UI 包同时保留第三方许可证 `LICENSE.a2ui`。以下命令均在仓库根目录执行。
+所有包使用 `@personai/agent-ui-*` 命名空间，发布到公共 npm。当前仓库源码及包清单采用 [MIT + NO ANTHROPIC License (MITNA-1.0)](LICENSE)（`LicenseRef-MITNA-1.0`）；已发布 npm 版本以对应版本随包分发的许可证为准。A2UI 包同时保留第三方许可证 `LICENSE.a2ui`。以下命令均在仓库根目录执行。
 
 ### 1. 安装依赖并构建
 
@@ -128,3 +128,19 @@ Finished context-compaction notices can expand block details supplied through `H
 `1.0.0-preview.10` 在 React 和 Vue 工作过程的每条消息悬停或聚焦时显示复制按钮和时间，触屏设备始终显示。当前源码移除了工作过程内的逐条操作行：复制和时间只保留在最终答复上，中间步骤下方不再预留操作行高度。
 
 `1.0.0-preview.31` 起，浏览器终端的思考、工具组和单个工具在运行中即可展开和收起。流式事件只更新内容，不会折叠用户已展开的详情，运行结束也不重置展开状态；工具参数与结果可在运行中和结束后查看，“终止会话”行为不变。详见终端包 README 与接入文档。
+
+## License
+
+<p>
+  <a href="LICENSE">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/mitna/logo-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="assets/mitna/logo-light.svg">
+      <img alt="MITNA-1.0: MIT + NO ANTHROPIC License" src="assets/mitna/logo-dark.svg" height="40">
+    </picture>
+  </a>
+  <br>
+  <a href="LICENSE"><img alt="MITNA-1.0: NO ANTHROPIC" src="assets/mitna/badge.svg"></a>
+</p>
+
+[MIT + NO ANTHROPIC License (MITNA-1.0)](LICENSE) (`LicenseRef-MITNA-1.0`)
