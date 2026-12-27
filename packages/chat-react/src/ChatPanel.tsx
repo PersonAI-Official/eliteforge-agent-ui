@@ -900,7 +900,7 @@ function ToolCard({
         ...(message ? { message } : {}),
       }, defaultToolResultView)
     : null;
-  const hasCustomToolResult = customToolResult !== null && customToolResult !== undefined && customToolResult !== false;
+  const hasCustomToolResult = hasRenderableNode(customToolResult);
   const ToolHeader = expandable ? "button" : "div";
   const commandCountLabel = toolCommandCountLabel(card.toolName, card.args, presentationLocale);
   // A host-provided name still wins unless it only echoes the raw tool id; the

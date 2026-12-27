@@ -54,6 +54,7 @@ import {
 } from "@personai/agent-ui-chat-core";
 import {
   computed,
+  nextTick,
   onBeforeUnmount,
   ref,
   shallowRef,
@@ -196,7 +197,8 @@ const internalPendingAttachments = ref<ChatMessageAttachment[]>([]);
 // In controlled mode the parent owns `props.draft` and may update it after an
 // async render. Keep a local echo of the last value written through the setter
 // so consecutive synchronous `insertDraft` calls compose instead of reading a
-// stale prop. The echo is dropped as soon as the parent publishes a new draft.
+// stale prop. The echo is dropped as soon as the parent publishes a new draft,
+// or once a rejected write-back leaves `props.draft` unchanged.
 const controlledDraftEcho = ref<string | null>(null);
 watch(() => props.draft, () => { controlledDraftEcho.value = null; }, { flush: "sync" });
 const draft = computed({
@@ -204,7 +206,18 @@ const draft = computed({
   set: (value: string) => {
     draftSkills.value = requestedSkillsFromDraft(value, props.config.inputSuggestions ?? [], draftSkills.value);
     if (props.draft === undefined) internalDraft.value = value;
-    else controlledDraftEcho.value = value;
+    else {
+      controlledDraftEcho.value = value;
+      // A controlled parent may reject the write-back and leave `props.draft`
+      // unchanged, which never wakes the watcher above. Re-check after the
+      // parent's update has flushed and drop the echo when the prop did not
+      // adopt it, so the controlled value stays authoritative.
+      void nextTick(() => {
+        if (controlledDraftEcho.value === value && props.draft !== value) {
+          controlledDraftEcho.value = null;
+        }
+      });
+    }
     props.onDraftChange?.(value);
   },
 });
