@@ -411,6 +411,12 @@
   gap: 4px;
 }
 
+.ef-chat__message-addon {
+  align-self: stretch;
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* Keep per-message controls quiet without moving the transcript on reveal.
    Work-rail steps render no action row at all; only standalone messages reserve this space. */
 @media (hover: hover) and (pointer: fine) {
@@ -1206,6 +1212,12 @@
 
 .ef-chat__tool-body {
   margin-top: 4px;
+}
+
+.ef-chat__tool-result {
+  margin-top: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ef-chat__tool-body--standalone {

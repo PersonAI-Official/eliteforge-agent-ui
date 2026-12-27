@@ -7,6 +7,7 @@ export * from "./ChatWindow";
 
 export { ChatA2UI } from "./ChatA2UI";
 export { ChatArtifacts } from "./ChatArtifacts";
+export { ToolResultView } from "./ToolResultView";
 
 export { MotionProvider, AgentMotion, useMotion } from "@personai/agent-ui-motion-react";
 export type { MotionConfig, MotionEffects, MotionPreset, ResolvedMotion } from "@personai/agent-ui-motion-react";

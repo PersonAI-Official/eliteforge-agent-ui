@@ -113,6 +113,14 @@ const adapter: ChatAdapter = {
 
 消息操作行（复制按钮所在行）可通过 `renderMessageActions(message)` 追加宿主按钮，React 在每条消息的复制按钮之后渲染；返回节点复用同一行的 `ef-chat__icon-button` 样式即可对齐图标尺寸与悬停反馈。该能力从当前源码开始提供，消费方需安装包含该变更的 npm 版本。
 
+当前源码还提供聊天扩展挂点与草稿插入：
+
+- `renderToolResult(context, defaultView)` 替换已完成的工具结果视图。`context` 为 `ChatToolResultRenderContext`（`toolName`、`toolId?`、`toolCallId?`、`args?`、`result`、`isError?`、`status?`、`message?`）；`toolId` 是后端 `tool.descriptor.id`（历史记录提供，实时调用可能缺失），`isError`/`status` 描述已完成调用，`message` 由工作轨按 `stepId` 关联。`defaultView` 是内置 `<ToolResultView />` 元素。返回非空节点时自动显示在工具卡标题行下方（无需手动展开）；返回 `null` 时保持原有可展开操作详情。`ToolResultView` 已从 `@personai/agent-ui-chat-react` 导出，可自行渲染回退视图。
+- `renderMessageAddon(context)` 在每条经 `ChatBubble` 渲染的普通消息（含 `SYSTEM` 通知；工作过程消息、异步任务通知与交互回执除外）的操作行之后渲染宿主内容，`context` 为 `ChatMessageAddonContext`（`message`、`isStreaming?`、`processMessage?`）。仅当回调返回非空内容时才渲染外层 `.ef-chat__message-addon` 容器（空值不渲染，避免多余间距）。
+- `ChatRuntimeSubmitter` 新增 `insertDraft(text: string, mode?: "append" | "replace"): void`，通过 `submitterRef` 调用。`replace` 直接写入；`append` 保留现有草稿，在两侧都没有空白边界时以 `\n` 连接；不会发送消息。
+
+完整签名与示例见 `docs/integration-guide.md`。这些能力自 `1.0.0-preview.43` 起在 npm 发布中提供。
+
 ## 对话历史定位
 
 `1.0.0-preview.12` 的历史定位栏以 3px 微点显示轮次，当前轮次为 9px 短竖线。索引绝对定位在聊天左侧原有留白内，默认透明点击区域宽 16px，不占用正文或输入框宽度。悬停或键盘聚焦显示问题与最多两行纯文本回复摘要；点击、Enter 或空格只滚动聊天正文。方向键、Home / End 可选择轮次，Escape 关闭预览。长对话的索引在自身范围内滚动，跳转遵循 MotionProvider 与系统减少动效设置。

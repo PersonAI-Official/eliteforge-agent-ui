@@ -92,6 +92,15 @@ defineProps<{ adapter: ChatAdapter }>();
 
 消息操作行（复制按钮所在行）可通过 `#messageActions="{ message }"` 作用域插槽追加宿主按钮，Vue 在每条消息的复制按钮之后渲染；返回节点复用同一行的 `ef-chat__icon-button` 样式即可对齐图标尺寸与悬停反馈。该能力从当前源码开始提供，消费方需安装包含该变更的 npm 版本。
 
+当前源码还提供聊天扩展插槽与草稿插入：
+
+- `#tool-result="{ toolName, toolId, toolCallId, args, result, isError, status, message, defaultView }"`（别名 `#toolResult`）：在工具完成且有结果时渲染，`defaultView` 是内置 `ToolResultView` 的 VNode（`ToolResultView` 也已从 `@personai/agent-ui-chat-vue` 导出）。插槽返回非空内容时自动显示在工具卡标题行下方（无需手动展开）；返回空内容时保持原有可展开操作详情。未提供插槽时不会展开工具卡。
+- `#message-addon="{ message, isStreaming, processMessage }"`（别名 `#messageAddon`）：在每条经 `ChatBubble` 渲染的普通消息（含 `SYSTEM` 通知；工作过程消息、异步任务通知与交互回执除外）的操作行之后渲染，外层使用 `.ef-chat__message-addon`；插槽只产生空内容时不渲染外层容器。
+- `#message-actions="{ message }"` 与 `#messageActions` 等价。插槽别名优先级统一为驼峰优先：`#toolResult` > `#tool-result`、`#messageAddon` > `#message-addon`、`#messageActions` > `#message-actions`。
+- `ChatRuntimeWindow` 通过模板 ref 暴露 `insertDraft(text: string, mode?: "append" | "replace"): void`，类型 `ChatRuntimeSubmitter` 从 `@personai/agent-ui-chat-vue` 导出；Vue 的 `ChatRuntimeSubmitter` 仅暴露这一个方法。`replace` 直接写入；`append` 保留现有草稿，在两侧都没有空白边界时以 `\n` 连接；不会发送消息。受控模式（传入 `draft` prop）下连续同步调用会基于上一次写入值继续 `append`，无需等待父组件回写 props。
+
+完整签名与示例见 `docs/integration-guide.md`。这些能力自 `1.0.0-preview.43` 起在 npm 发布中提供。
+
 `ChatPanel`、`ChatWindow` 和 `ChatRuntimeWindow` 支持 `#composerTop`，对应 React 的 `composerTop`：内容位于输入框外部上方，适合放置工作目录、Agent 等会话控件。`#composerHeader` 位于输入框内部，`#footerAddon` 位于输入框底部工具栏。也可通过 `composerTop` prop 传入 Vue 组件；同时提供时优先使用 slot。
 
 ```vue

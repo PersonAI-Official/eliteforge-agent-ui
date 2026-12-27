@@ -1,6 +1,9 @@
 import type { ComposerVueProps } from "@personai/agent-ui-composer-vue";
 import type { MessageSender } from "@personai/agent-ui-chat-core";
 import type { ChatA2uiActionHandler as ActionHandler, ChatA2uiSession } from "@personai/agent-ui-chat-core";
+import type { ChatMessageAddonContext, ChatToolResultRenderContext } from "@personai/agent-ui-chat-core";
+import type { VNode } from "vue";
+export type { ChatMessageAddonContext, ChatToolResultRenderContext } from "@personai/agent-ui-chat-core";
 import type {
   AssistantReplyEffect,
   ChatAdapter,
@@ -116,6 +119,25 @@ export interface ChatPanelProps extends Pick<ComposerVueProps, "pendingAttachmen
 }
 
 export type ToastLikeCallback = (message: string, title?: string) => void;
+
+/** Scoped-slot props for `#tool-result` / `#toolResult` on `ChatPanel` and `ChatRuntimeWindow`. */
+export interface ChatToolResultSlotProps extends ChatToolResultRenderContext {
+  /** The built-in `<ToolResultView />` VNode for the same payload. */
+  defaultView: VNode;
+}
+
+/** Scoped-slot props for `#message-addon` / `#messageAddon`. */
+export type ChatMessageAddonSlotProps = ChatMessageAddonContext;
+
+/**
+ * The only method exposed by `ChatRuntimeWindow` through a template ref: Vue's
+ * `ChatRuntimeSubmitter` deliberately exposes `insertDraft` only (no submit or
+ * send). There is no `submitterRef` prop on Vue; use `ref<ChatRuntimeSubmitter>()`.
+ */
+export interface ChatRuntimeSubmitter {
+  /** Insert text into the composer draft without sending. */
+  insertDraft(text: string, mode?: "append" | "replace"): void;
+}
 
 export interface ChatRuntimeWindowProps {
   pendingAnnotations?: ChatAnnotation[];

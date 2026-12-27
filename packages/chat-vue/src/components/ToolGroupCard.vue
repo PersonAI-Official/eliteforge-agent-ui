@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronRight, Terminal } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
-import { type ChatWorkRailLabels, type ToolGroupWorkCard } from "@personai/agent-ui-chat-core";
+import { type ChatMessage, type ChatWorkRailLabels, type ToolGroupWorkCard, type ToolWorkCard } from "@personai/agent-ui-chat-core";
 import ToolCard from "./ToolCard.vue";
 
 const props = defineProps<{
@@ -11,6 +11,8 @@ const props = defineProps<{
   failedStatuses?: Record<string, boolean>;
   locale?: string;
   autoExpanded?: boolean;
+  /** Resolves the owning step message (by `card.stepId`) for a nested tool card. */
+  messageForTool?: (card: ToolWorkCard) => ChatMessage | undefined;
 }>();
 
 const toolCards = computed(() =>
@@ -39,6 +41,7 @@ watch(
     :card="toolCards[0]!"
     :labels="props.labels"
     :locale="props.locale"
+    :message="props.messageForTool?.(toolCards[0]!)"
     :status-label="props.statusLabels?.[toolCards[0]!.id]"
     :status-failed="props.failedStatuses?.[toolCards[0]!.id]"
   />
@@ -70,7 +73,7 @@ watch(
     </button>
     <ol v-if="expanded" class="ef-chat__rail-entry-list">
       <li v-for="tc in toolCards" :key="tc.id">
-            <ToolCard :card="tc" :labels="props.labels" :locale="props.locale" :nested="true" :status-label="props.statusLabels?.[tc.id]" :status-failed="props.failedStatuses?.[tc.id]" />
+            <ToolCard :card="tc" :labels="props.labels" :locale="props.locale" :nested="true" :message="props.messageForTool?.(tc)" :status-label="props.statusLabels?.[tc.id]" :status-failed="props.failedStatuses?.[tc.id]" />
       </li>
     </ol>
   </section>

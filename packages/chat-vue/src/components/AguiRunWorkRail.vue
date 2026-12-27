@@ -8,6 +8,8 @@ import {
   currentAguiTerminalEvent,
   isAguiPresentationFailureEvent,
   isAguiRunTerminal,
+  type ChatMessage,
+  type ToolWorkCard,
   type TranscriptAguiEvent,
   type ChatWorkRailLabels,
   type ChatUserInputRequest,
@@ -87,6 +89,12 @@ const pendingUserInputRequest = computed(() => matchingUserInputRequests.value.f
 ));
 const visibleUserCards = computed(() => userCards.value.filter(card => props.showReasoningCards !== false || card.kind !== "reasoning"));
 const visibleTimelineItems = computed(() => props.timeline?.items.filter(item => props.showReasoningCards !== false || item.kind !== "reasoning") ?? []);
+// History tool cards record their owning step message id in `stepId`; resolve
+// it so the host tool-result slot receives `message`.
+const timelineMessagesById = computed(() => new Map((props.timeline?.messages ?? []).map(message => [message.messageId, message])));
+function messageForTool(card: ToolWorkCard): ChatMessage | undefined {
+  return card.stepId ? timelineMessagesById.value.get(card.stepId) : undefined;
+}
 const todoSummary = computed(() => props.timeline
   ? extractWorkTodosFromTimelineItems(props.timeline.items)
   : extractWorkTodosFromAguiCards(userCards.value));
@@ -199,8 +207,8 @@ onBeforeUnmount(() => {
           <div v-for="item in visibleTimelineItems" :key="item.id" :data-work-item="item.kind" :data-work-item-id="item.id">
             <slot v-if="item.kind === 'message'" name="message" :message="item.message" />
             <ReasoningCard v-else-if="item.kind === 'reasoning'" :card="item.value" :labels="labels" />
-            <ToolGroupCard v-else-if="item.kind === 'toolGroup'" :card="item.value" :auto-expanded="!terminalEvent && item.value.isCurrentPhase === true" :labels="labels" :locale="props.locale" :status-labels="historyGroupStatusLabels(item)" :failed-statuses="historyGroupFailedStatuses(item)" />
-            <ToolCard v-else :card="item.value" :labels="labels" :locale="props.locale" compact :status-label="item.historyStatus ? (props.historyLabels ?? defaultHistoryLabels).statuses[item.historyStatus] : undefined" :status-failed="item.historyStatus === 'Failed'" />
+            <ToolGroupCard v-else-if="item.kind === 'toolGroup'" :card="item.value" :auto-expanded="!terminalEvent && item.value.isCurrentPhase === true" :labels="labels" :locale="props.locale" :message-for-tool="messageForTool" :status-labels="historyGroupStatusLabels(item)" :failed-statuses="historyGroupFailedStatuses(item)" />
+            <ToolCard v-else :card="item.value" :labels="labels" :locale="props.locale" :message="messageForTool(item.value)" compact :status-label="item.historyStatus ? (props.historyLabels ?? defaultHistoryLabels).statuses[item.historyStatus] : undefined" :status-failed="item.historyStatus === 'Failed'" />
           </div>
         </div>
       </section>
@@ -213,8 +221,8 @@ onBeforeUnmount(() => {
         <div class="ef-chat__rail-card-list">
           <template v-for="card in visibleUserCards" :key="card.value.id">
             <ReasoningCard v-if="card.kind === 'reasoning'" :card="card.value" :labels="labels" />
-            <ToolGroupCard v-else-if="card.kind === 'toolGroup'" :card="card.value" :auto-expanded="!terminalEvent && card.value.isCurrentPhase === true" :labels="labels" :locale="props.locale" />
-            <ToolCard v-else :card="card.value" :labels="labels" :locale="props.locale" />
+            <ToolGroupCard v-else-if="card.kind === 'toolGroup'" :card="card.value" :auto-expanded="!terminalEvent && card.value.isCurrentPhase === true" :labels="labels" :locale="props.locale" :message-for-tool="messageForTool" />
+            <ToolCard v-else :card="card.value" :labels="labels" :locale="props.locale" :message="messageForTool(card.value)" />
           </template>
         </div>
       </section>

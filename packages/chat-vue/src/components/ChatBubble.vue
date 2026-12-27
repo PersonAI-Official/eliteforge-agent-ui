@@ -5,9 +5,9 @@ import ChatA2UI from "./ChatA2UI.vue";
 import ChatArtifacts from "./ChatArtifacts.vue";
 import type { ChatA2uiActionHandler as ActionHandler, ChatA2uiSession } from "@personai/agent-ui-chat-core";
 import { Bot, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, CircleX, Pencil, Terminal, Trash2, UserRound } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { Comment, Fragment, Text, computed, h, ref, useSlots, type VNode } from "vue";
 import { formatTime, messageActorName, messageSenderIsHuman, messageSenderAvatar } from "@personai/agent-ui-chat-core";
-import type { ChatMessage } from "@personai/agent-ui-chat-core";
+import type { ChatMessage, ChatMessageAddonContext } from "@personai/agent-ui-chat-core";
 import { cx } from "../utils";
 import MarkdownBlock from "./MarkdownBlock.vue";
 import CopyValueButton from "./CopyValueButton.vue";
@@ -42,6 +42,11 @@ const emit = defineEmits<{
   editMessage: [content: string, message: ChatMessage];
 }>();
 
+defineSlots<{
+  messageActions?: (props: { message: ChatMessage }) => any;
+  messageAddon?: (props: ChatMessageAddonContext) => any;
+}>();
+
 const isSystemNotice = computed(() => props.message.provenance?.sender.kind.toUpperCase() === "SYSTEM");
 const isUser = computed(() => props.message.role === "USER" && !isSystemNotice.value);
 const missingCitations = computed(() =>
@@ -55,6 +60,38 @@ const actorName = computed(() =>
 const artifacts = computed(() => parseArtifacts(props.message.artifacts));
 const asyncNotice = computed(() => parseAsyncTaskNotice(props.message, props.locale));
 const asyncNoticeExpanded = ref(false);
+const slots = useSlots();
+
+function hasRenderableVNodes(nodes: VNode[] | undefined): nodes is VNode[] {
+  if (!nodes?.length) return false;
+  return nodes.some((node) => {
+    if (!node) return false;
+    if (node.type === Comment) return false;
+    if (node.type === Fragment && Array.isArray(node.children)) return hasRenderableVNodes(node.children as VNode[]);
+    if (node.type === Text && !String(node.children ?? "").trim()) return false;
+    return true;
+  });
+}
+
+/**
+ * Renders the addon slot only when it produced visible content, avoiding an
+ * empty `.ef-chat__message-addon` container (and its 8px gap) for every
+ * message when the host has nothing to add.
+ */
+const MessageAddonHost = () => {
+  const slot = slots.messageAddon;
+  if (!slot) return null;
+  const nodes = slot({
+    message: props.message,
+    isStreaming: props.isStreaming,
+    processMessage: props.processMessage,
+  });
+  if (!hasRenderableVNodes(nodes)) return null;
+  return h("div", {
+    class: "ef-chat__message-addon",
+    "data-message-id": props.message.messageId,
+  }, nodes);
+};
 
 function handleArtifactAction(item: ChatArtifactItem, action: ChatArtifactAction) {
   return props.onArtifactAction?.(props.message, item, action);
@@ -203,5 +240,6 @@ function handleArtifactPreview(item: ChatArtifactItem) {
         </button>
         <span v-if="!message.interactionResponse || message.interactionResponse.answeredAt != null" class="ef-chat__message-time">{{ formatTime(props.message.createdAt) }}</span>
       </div>
+      <MessageAddonHost />
   </div>
 </template>

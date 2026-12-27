@@ -19,6 +19,7 @@ const hasVisibleContent = computed(() => Boolean(
 ));
 const tools = computed(() => view.value?.tools.map((tool) => ({ tool, card: {
   id: tool.id, runId: tool.runId, toolCallId: tool.id, toolName: tool.toolName, args: tool.arguments,
+  toolId: tool.toolId, isError: tool.isError ?? undefined, status: tool.status,
   result: historyToolResult(tool), logs: [], parentReasoningId: null, firstMillis: tool.startedAtMs ?? view.value!.message.createdAtMs,
   started: tool.status === "Running", ended: ["Completed", "Failed"].includes(tool.status),
 } satisfies ToolWorkCard })) ?? []);
@@ -36,7 +37,7 @@ const tools = computed(() => view.value?.tools.map((tool) => ({ tool, card: {
     </template>
     <pre v-if="!workOnly && view.message.structured != null">{{ JSON.stringify(view.message.structured, null, 2) }}</pre>
     <div v-for="item in workOnly ? tools : []" :key="item.tool.id" :data-tool-invocation-id="item.tool.id">
-      <ToolCard :card="item.card" :labels="props.workRailLabels" :locale="props.locale" :status-label="labels.statuses[item.tool.status]" />
+      <ToolCard :card="item.card" :labels="props.workRailLabels" :locale="props.locale" :message="props.message" :status-label="labels.statuses[item.tool.status]" :status-failed="item.tool.status === 'Failed'" />
     </div>
     <div v-if="showError" role="status">{{ error.summary }}<details v-if="error.details" class="ef-chat__error-details"><summary>{{ /[\u3400-\u9fff]/.test(errorFallback) ? "错误详情" : "Error details" }}</summary><pre>{{ error.details }}</pre></details></div>
   </section>

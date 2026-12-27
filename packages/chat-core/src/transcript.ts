@@ -182,6 +182,12 @@ export interface ToolWorkCard {
   subagentName?: string;
   toolCallId: string;
   toolName: string;
+  /** Canonical tool descriptor id, when the transport or history exposes one. */
+  toolId?: string;
+  /** True when the call was explicitly flagged as an error by the transport or history. */
+  isError?: boolean;
+  /** Raw execution status, e.g. `"Completed"`, `"Failed"`, `"Interrupted"`, `"Running"`. */
+  status?: string;
 }
 
 export interface ToolGroupWorkCard {
@@ -312,6 +318,28 @@ function explicitAguiEventToolName(event: TranscriptAguiEvent) {
 function updateToolCardName(card: ToolWorkCard, event: TranscriptAguiEvent) {
   const toolName = explicitAguiEventToolName(event);
   if (toolName) card.toolName = toolName;
+}
+
+/**
+ * Copies optional tool identity/status metadata a transport may attach to a
+ * tool lifecycle event. Hosts that only send call names leave these undefined
+ * and fall back to `toolName`.
+ */
+function updateToolCardMeta(card: ToolWorkCard, event: TranscriptAguiEvent) {
+  const record = event as unknown as Record<string, unknown>;
+  const metadata = "metadata" in event && event.metadata && typeof event.metadata === "object"
+    ? event.metadata as Record<string, unknown>
+    : {};
+  for (const key of ["toolId", "status"] as const) {
+    const direct = record[key];
+    const nested = metadata[key];
+    const value = typeof direct === "string" ? direct : typeof nested === "string" ? nested : undefined;
+    if (value && value.trim()) card[key] = value;
+  }
+  const flagged = record.isError ?? metadata.isError;
+  if (typeof flagged === "boolean") card.isError = flagged;
+  else if (flagged === "true") card.isError = true;
+  else if (flagged === "false") card.isError = false;
 }
 
 export function aguiEventToolArgs(event: TranscriptAguiEvent) {
@@ -846,6 +874,7 @@ export function buildAguiUserWorkCards(events: TranscriptAguiEvent[]): AguiUserW
       if (!card) return;
       card.started = card.started || type === "TOOL_CALL_START";
       updateToolCardName(card, event);
+      updateToolCardMeta(card, event);
       const args = aguiEventToolArgs(event);
       if (args !== undefined) card.args = args;
       const argumentDelta = "delta" in event && typeof event.delta === "string"
@@ -912,6 +941,7 @@ export function buildAguiUserWorkCards(events: TranscriptAguiEvent[]): AguiUserW
       const card = ensureToolCard(toolCards, reasoningCards, latestReasoningCardIdsByRun, event);
       if (!card) return;
       updateToolCardName(card, event);
+      updateToolCardMeta(card, event);
       const result = "content" in event && typeof event.content === "string" ? event.content : "";
       card.result = result || aguiEventSummary(event);
       card.ended = true;
@@ -924,6 +954,7 @@ export function buildAguiUserWorkCards(events: TranscriptAguiEvent[]): AguiUserW
       const native = "metadata" in event && event.metadata && typeof event.metadata === "object"
         && (Boolean("execution" in event.metadata && event.metadata.execution && typeof event.metadata.execution === "object")
           || Boolean(metadataRecordWith(event.metadata, (item) => item !== event.metadata && (typeof item.runId === "string" || typeof item.executionId === "string"))));
+      if (card) updateToolCardMeta(card, event);
       if (card && !native) card.ended = true;
     }
   });

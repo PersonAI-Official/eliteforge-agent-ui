@@ -73,7 +73,7 @@ import {
 } from "../runtimeStreamObserver";
 import ChatPanel from "./ChatPanel.vue";
 import ChatWindow from "./ChatWindow.vue";
-import { ChatRuntimeWindowProps } from "../types";
+import { ChatRuntimeWindowProps, type ChatRuntimeSubmitter } from "../types";
 
 const props = withDefaults(defineProps<ChatRuntimeWindowProps>(), {
   adapter: undefined,
@@ -193,14 +193,38 @@ const liveAguiAnchorMessageCodes = ref<Record<string, string>>({});
 const internalDraft = ref("");
 const draftSkills = ref<string[]>([]);
 const internalPendingAttachments = ref<ChatMessageAttachment[]>([]);
+// In controlled mode the parent owns `props.draft` and may update it after an
+// async render. Keep a local echo of the last value written through the setter
+// so consecutive synchronous `insertDraft` calls compose instead of reading a
+// stale prop. The echo is dropped as soon as the parent publishes a new draft.
+const controlledDraftEcho = ref<string | null>(null);
+watch(() => props.draft, () => { controlledDraftEcho.value = null; }, { flush: "sync" });
 const draft = computed({
-  get: () => props.draft ?? internalDraft.value,
+  get: () => controlledDraftEcho.value ?? props.draft ?? internalDraft.value,
   set: (value: string) => {
     draftSkills.value = requestedSkillsFromDraft(value, props.config.inputSuggestions ?? [], draftSkills.value);
     if (props.draft === undefined) internalDraft.value = value;
+    else controlledDraftEcho.value = value;
     props.onDraftChange?.(value);
   },
 });
+
+function insertDraft(text: string, mode: "append" | "replace" = "append") {
+  if (mode === "replace") {
+    draft.value = text;
+    return;
+  }
+  const current = draft.value;
+  if (!current) {
+    if (text) draft.value = text;
+    return;
+  }
+  if (!text) return;
+  const separator = /\s$/.test(current) || /^\s/.test(text) ? "" : "\n";
+  draft.value = `${current}${separator}${text}`;
+}
+
+defineExpose<ChatRuntimeSubmitter>({ insertDraft });
 const pendingAttachments = computed({
   get: () => props.pendingAttachments ?? internalPendingAttachments.value,
   set: (value: ChatMessageAttachment[]) => {

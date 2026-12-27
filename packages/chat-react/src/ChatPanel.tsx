@@ -66,6 +66,8 @@ import {
   toolOperationDetails,
   parseAsyncTaskNotice,
   type AsyncTaskNotice,
+  type ChatMessageAddonContext,
+  type ChatToolResultRenderContext,
   toolCommandCountLabel,
   toolBatchOutcome,
   toolResultErrorText,
@@ -102,6 +104,7 @@ import {
   type Ref,
   Fragment,
   createContext,
+  isValidElement,
   useContext,
   useEffect,
   useId,
@@ -116,6 +119,7 @@ import { ChatUserInputCard } from "./ChatUserInputCard";
 import { buildChatHistoryTurns } from "./chatHistory";
 import { isImageAttachment, useAttachmentImageSource } from "./chatAttachments";
 import { MarkdownSourceContext, MermaidPre } from "./MermaidBlock";
+import { ToolResultView } from "./ToolResultView";
 
 function cx(...values: Array<string | false | null | undefined>) {
   return values.filter(Boolean).join(" ");
@@ -144,6 +148,20 @@ export interface ChatMarkdownLinkProps {
 
 export type ChatMarkdownLinkRenderer = (props: ChatMarkdownLinkProps) => ReactNode;
 
+/**
+ * Host renderer for a completed tool result. `defaultView` is the built-in
+ * `<ToolResultView />` element for the same payload; return it (or wrap it) to
+ * fall back to the standard view. Returning `null` keeps the standard
+ * expandable tool card body unchanged.
+ */
+export type ChatToolResultRenderer = (
+  context: ChatToolResultRenderContext,
+  defaultView: ReactNode,
+) => ReactNode;
+
+/** Host renderer for content placed directly below a message. */
+export type ChatMessageAddonRenderer = (context: ChatMessageAddonContext) => ReactNode;
+
 const AnnotationLabelsContext = createContext(defaultChatAnnotationLabels);
 const AnnotationContext = createContext<ChatAnnotation[]>([]);
 
@@ -165,6 +183,7 @@ function AnnotationBadges({ annotations, formatCount }: { annotations: ChatAnnot
 const MarkdownLinkRendererContext = createContext<ChatMarkdownLinkRenderer | undefined>(
   undefined,
 );
+const ToolResultRendererContext = createContext<ChatToolResultRenderer | undefined>(undefined);
 
 function MarkdownBlock({
   content,
@@ -564,6 +583,25 @@ function AsyncTaskNoticeCard({
   );
 }
 
+/**
+ * True when a host renderer produced something worth wrapping in the message
+ * addon container. Hooks/lifecycle-driven elements count as renderable; only
+ * empty values (null, booleans, empty strings/arrays/fragments) are skipped.
+ */
+function hasRenderableNode(node: ReactNode): boolean {
+  if (node === null || node === undefined || typeof node === "boolean") return false;
+  if (typeof node === "string") return node.trim().length > 0;
+  if (typeof node === "number") return true;
+  if (Array.isArray(node)) return node.some(hasRenderableNode);
+  if (isValidElement(node)) {
+    if (node.type === Fragment) {
+      return hasRenderableNode((node.props as { children?: ReactNode }).children);
+    }
+    return true;
+  }
+  return true;
+}
+
 function ChatBubble({
   currentUserDisplayName,
   hideMessageIdentity = false,
@@ -585,6 +623,7 @@ function ChatBubble({
   onDeleteTurn,
   deleteTurnLabel = "Delete turn",
   renderMessageActions,
+  renderMessageAddon,
 }: {
   currentUserDisplayName?: string;
   hideMessageIdentity?: boolean;
@@ -608,6 +647,7 @@ function ChatBubble({
   onDeleteTurn?: (message: ChatMessage) => void;
   deleteTurnLabel?: string;
   renderMessageActions?: (message: ChatMessage) => ReactNode;
+  renderMessageAddon?: ChatMessageAddonRenderer;
 }) {
   const isSystemNotice = message.provenance?.sender.kind.toUpperCase() === "SYSTEM";
   const isUser = message.role === "USER" && !isSystemNotice;
@@ -627,6 +667,9 @@ function ChatBubble({
   if (isUser && message.interactionResponse) {
     return <div className="ef-chat__message-entry ef-chat__message-entry--user"><InteractionReceipt message={message} actorName={actorName} hideMessageIdentity={hideMessageIdentity} /></div>;
   }
+  const messageAddon = renderMessageAddon
+    ? renderMessageAddon({ message, isStreaming, processMessage })
+    : null;
   return (
     <div
       className={cx(
@@ -698,6 +741,11 @@ function ChatBubble({
           {formatTime(message.createdAt)}
         </span> : null}
       </div> : null}
+      {hasRenderableNode(messageAddon) ? (
+        <div className="ef-chat__message-addon" data-message-id={message.messageId}>
+          {messageAddon}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -794,6 +842,7 @@ function ToolCard({
   statusFailed = false,
   compact = false,
   locale,
+  message,
 }: {
   statusLabel?: string;
   statusFailed?: boolean;
@@ -803,13 +852,16 @@ function ToolCard({
   compact?: boolean;
   /** Host language ('zh-CN' | 'en-US' | anything); falls back to label heuristics. */
   locale?: string;
+  /** Message that owns a history tool call, forwarded to the host renderer. */
+  message?: ChatMessage;
 }) {
+  const renderToolResult = useContext(ToolResultRendererContext);
   const partial = hasPendingBatchItems(card.result);
   const complete = card.ended || (!partial && Boolean(card.result));
   const batchOutcome = useMemo(() => toolBatchOutcome(card.result), [card.result]);
   const partialFailed = !partial && Boolean(batchOutcome?.partialFailed);
   const failed = !partial && !partialFailed && (
-    batchOutcome ? (batchOutcome.allFailed || statusFailed) : (statusFailed || toolResultIsError(card.result))
+    batchOutcome ? (batchOutcome.allFailed || statusFailed || card.isError === true) : (statusFailed || card.isError === true || toolResultIsError(card.result))
   );
   const running = card.started && !complete;
   const interactionInfo = interactionToolSummary(card.toolName, card.args);
@@ -820,8 +872,8 @@ function ToolCard({
     [card.toolName, card.args, presentationLocale, card.result],
   );
   const topLevelErrorText = useMemo(
-    () => !batchOutcome && failed ? toolResultErrorText(card.result, { requireErrorFlag: !statusFailed }) : undefined,
-    [batchOutcome, card.result, failed, statusFailed],
+    () => !batchOutcome && failed ? toolResultErrorText(card.result, { requireErrorFlag: !statusFailed && card.isError !== true }) : undefined,
+    [batchOutcome, card.isError, card.result, failed, statusFailed],
   );
   // Interaction forms own their details; other rows expand only for visible fields.
   const expandable = interactionInfo === null && (
@@ -829,6 +881,26 @@ function ToolCard({
     || Boolean(batchOutcome?.items.some((item) => item.failed && item.errorText))
     || Boolean(topLevelErrorText)
   );
+  // Completed results are offered to the host renderer even while the standard
+  // operation details stay collapsed. A null renderer result keeps the
+  // existing expandable body unchanged.
+  const completedResult = complete && Boolean(card.result) && interactionInfo === null;
+  const defaultToolResultView = completedResult
+    ? <ToolResultView value={card.result} locale={locale} />
+    : null;
+  const customToolResult = renderToolResult && completedResult
+    ? renderToolResult({
+        toolName: card.toolName,
+        ...(card.toolId ? { toolId: card.toolId } : {}),
+        toolCallId: card.toolCallId,
+        args: card.args,
+        result: card.result,
+        isError: failed,
+        status: card.status ?? (failed ? "Failed" : "Completed"),
+        ...(message ? { message } : {}),
+      }, defaultToolResultView)
+    : null;
+  const hasCustomToolResult = customToolResult !== null && customToolResult !== undefined && customToolResult !== false;
   const ToolHeader = expandable ? "button" : "div";
   const commandCountLabel = toolCommandCountLabel(card.toolName, card.args, presentationLocale);
   // A host-provided name still wins unless it only echoes the raw tool id; the
@@ -915,6 +987,11 @@ function ToolCard({
           {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </span> : null}
       </ToolHeader>
+      {hasCustomToolResult ? (
+        <div className="ef-chat__tool-result" data-tool-result-view="host">
+          {customToolResult}
+        </div>
+      ) : null}
       {expandable && expanded ? (
         <div
           className={cx(
@@ -983,7 +1060,7 @@ function ToolCard({
   );
 }
 
-function ToolGroupCard({ card, labels = defaultWorkRailLabels, statusLabels, failedStatuses, locale, autoExpanded = false }: { card: ToolGroupWorkCard; labels?: ChatWorkRailLabels; statusLabels?: Record<string, string>; failedStatuses?: Record<string, boolean>; locale?: string; autoExpanded?: boolean }) {
+function ToolGroupCard({ card, labels = defaultWorkRailLabels, statusLabels, failedStatuses, locale, autoExpanded = false, messageForTool }: { card: ToolGroupWorkCard; labels?: ChatWorkRailLabels; statusLabels?: Record<string, string>; failedStatuses?: Record<string, boolean>; locale?: string; autoExpanded?: boolean; messageForTool?: (card: ToolWorkCard) => ChatMessage | undefined }) {
   const toolCopy = { ...defaultToolWorkLabels, ...labels.tool };
   const toolCards = card.toolCards.filter((toolCard) => toolCard.started);
   const [expanded, setExpanded] = useState(autoExpanded);
@@ -996,7 +1073,7 @@ function ToolGroupCard({ card, labels = defaultWorkRailLabels, statusLabels, fai
   // A phase is not necessarily a group: one invocation (even a batch) is one card.
   if (toolCards.length === 1) {
     const tool = toolCards[0]!;
-    return <ToolCard card={tool} labels={labels} locale={locale}
+    return <ToolCard card={tool} labels={labels} locale={locale} message={messageForTool?.(tool)}
       statusLabel={statusLabels?.[tool.id]} statusFailed={failedStatuses?.[tool.id]} />;
   }
   const hasRunningTool = toolCards.some(
@@ -1031,7 +1108,7 @@ function ToolGroupCard({ card, labels = defaultWorkRailLabels, statusLabels, fai
         <ol className="ef-chat__rail-entry-list">
           {toolCards.map((toolCard) => (
             <li key={toolCard.id}>
-            <ToolCard card={toolCard} labels={labels} nested locale={locale} statusLabel={statusLabels?.[toolCard.id]} statusFailed={failedStatuses?.[toolCard.id]} />
+            <ToolCard card={toolCard} labels={labels} nested locale={locale} message={messageForTool?.(toolCard)} statusLabel={statusLabels?.[toolCard.id]} statusFailed={failedStatuses?.[toolCard.id]} />
             </li>
           ))}
         </ol>
@@ -1206,7 +1283,8 @@ function StructuredMessageDetails({ message, workOnly = false, showReasoningCard
     </div>)}
     {!workOnly && view.message.structured != null ? <pre>{JSON.stringify(view.message.structured, null, 2)}</pre> : null}
     {workOnly && view.tools.map((tool) => <div key={tool.id} data-tool-invocation-id={tool.id}>
-      <ToolCard labels={labels} locale={locale} statusLabel={historyLabels.statuses[tool.status]} card={{ id: tool.id, runId: tool.runId, toolCallId: tool.id, toolName: tool.toolName, args: tool.arguments,
+      <ToolCard labels={labels} locale={locale} message={message} statusLabel={historyLabels.statuses[tool.status]} statusFailed={tool.status === "Failed"} card={{ id: tool.id, runId: tool.runId, toolCallId: tool.id, toolName: tool.toolName, args: tool.arguments,
+        toolId: tool.toolId, isError: tool.isError ?? undefined, status: tool.status,
         result: historyToolResult(tool), logs: [], parentReasoningId: null, firstMillis: tool.startedAtMs ?? view.message.createdAtMs,
         started: tool.status === "Running", ended: ["Completed", "Failed"].includes(tool.status) }} />
     </div>)}
@@ -1302,6 +1380,13 @@ function AguiRunWorkRail({
   const userCards = useMemo<AguiUserWorkCard[]>(() => buildAguiUserWorkCards(events)
     .filter(card => showReasoningCards || card.kind !== "reasoning"), [events, showReasoningCards]);
   const visibleTimelineItems = useMemo(() => timeline?.items.filter(item => showReasoningCards || item.kind !== "reasoning") ?? [], [timeline, showReasoningCards]);
+  // History tool cards carry their owning step message id in `stepId`; resolve
+  // it to the message so host tool-result renderers receive `context.message`.
+  const timelineMessagesById = useMemo(
+    () => new Map((timeline?.messages ?? []).map(message => [message.messageId, message])),
+    [timeline],
+  );
+  const messageForTool = (card: ToolWorkCard) => card.stepId ? timelineMessagesById.get(card.stepId) : undefined;
   const todoSummary = useMemo(
     () => timeline
       ? extractWorkTodosFromTimelineItems(timeline.items)
@@ -1436,8 +1521,8 @@ function AguiRunWorkRail({
               {item.kind === "message" ? renderMessage?.(item.message) : item.kind === "reasoning"
                 ? <ReasoningCard card={item.value} labels={labels} />
                 : item.kind === "toolGroup"
-                  ? <ToolGroupCard card={item.value} autoExpanded={!completed && item.value.isCurrentPhase === true} labels={labels} locale={locale} statusLabels={item.historyStatuses ? Object.fromEntries(Object.entries(item.historyStatuses).map(([id, status]) => [id, historyLabels.statuses[status]])) : undefined} failedStatuses={item.historyStatuses ? Object.fromEntries(Object.entries(item.historyStatuses).map(([id, status]) => [id, status === "Failed"])) : undefined} />
-                  : <ToolCard card={item.value} labels={labels} locale={locale} compact statusLabel={item.historyStatus ? historyLabels.statuses[item.historyStatus] : undefined} statusFailed={item.historyStatus === "Failed"} />}
+                  ? <ToolGroupCard card={item.value} autoExpanded={!completed && item.value.isCurrentPhase === true} labels={labels} locale={locale} messageForTool={messageForTool} statusLabels={item.historyStatuses ? Object.fromEntries(Object.entries(item.historyStatuses).map(([id, status]) => [id, historyLabels.statuses[status]])) : undefined} failedStatuses={item.historyStatuses ? Object.fromEntries(Object.entries(item.historyStatuses).map(([id, status]) => [id, status === "Failed"])) : undefined} />
+                  : <ToolCard card={item.value} labels={labels} locale={locale} message={messageForTool(item.value)} compact statusLabel={item.historyStatus ? historyLabels.statuses[item.historyStatus] : undefined} statusFailed={item.historyStatus === "Failed"} />}
             </div>)}</div>
           </section> : orderedWorkItems.length ? (
             <section
@@ -1449,9 +1534,9 @@ function AguiRunWorkRail({
                 {orderedWorkItems.map((item) => item.card.kind === "reasoning" ? (
                   <ReasoningCard card={item.card.value} key={item.card.value.id} labels={labels} />
                 ) : item.card.kind === "toolGroup" ? (
-                  <ToolGroupCard card={item.card.value} autoExpanded={!completed && item.card.value.isCurrentPhase === true} key={item.card.value.id} labels={labels} locale={locale} />
+                  <ToolGroupCard card={item.card.value} autoExpanded={!completed && item.card.value.isCurrentPhase === true} key={item.card.value.id} labels={labels} locale={locale} messageForTool={messageForTool} />
                 ) : (
-                  <ToolCard card={item.card.value} key={item.card.value.id} labels={labels} locale={locale} />
+                  <ToolCard card={item.card.value} key={item.card.value.id} labels={labels} locale={locale} message={messageForTool(item.card.value)} />
                 ))}
               </div>
             </section>
@@ -1605,6 +1690,14 @@ export interface ChatPanelProps extends Pick<ComposerReactProps, "renderAttachme
   renderRunNoticeExtra?: (notice: AguiRunNotice) => ReactNode;
   /** Renders host buttons in every message action row, right after the built-in copy button. */
   renderMessageActions?: (message: ChatMessage) => ReactNode;
+  /**
+   * Renders a completed tool result in its tool card, receiving the built-in
+   * `<ToolResultView />` element as `defaultView`. Returning `null` keeps the
+   * standard expandable tool card body unchanged.
+   */
+  renderToolResult?: ChatToolResultRenderer;
+  /** Renders host content directly below every normal message, after the action row. */
+  renderMessageAddon?: ChatMessageAddonRenderer;
 }
 
 export function ChatPanel({
@@ -1699,6 +1792,8 @@ export function ChatPanel({
   renderMarkdownLink,
   renderRunNoticeExtra,
   renderMessageActions,
+  renderToolResult,
+  renderMessageAddon,
 }: ChatPanelProps) {
   const [internalAnnotations, setInternalAnnotations] = useState<ChatAnnotation[]>([]);
   const annotations = controlledPendingAnnotations ?? internalAnnotations;
@@ -1882,6 +1977,7 @@ export function ChatPanel({
   return (
     <AnnotationLabelsContext.Provider value={annotationLabels}>
     <MarkdownLinkRendererContext.Provider value={renderMarkdownLink}>
+    <ToolResultRendererContext.Provider value={renderToolResult}>
     <div ref={annotationRootRef} className="ef-chat" data-theme-part="chat" data-theme-anchor="chat">
       <span
         aria-hidden="true"
@@ -1972,6 +2068,7 @@ export function ChatPanel({
                                   locale={locale}
                                   onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel}
                                   renderMessageActions={renderMessageActions}
+                                  renderMessageAddon={renderMessageAddon}
                                 />
                             </div>
                           ) : (!workTimeline.managedMessageIds.has(message.messageId) && historyWorkNoticeIds.has(message.messageId)) || (message.history && !message.a2ui && !message.content.trim() && parseArtifacts(message.artifacts) === null) ? null : (
@@ -1991,6 +2088,7 @@ export function ChatPanel({
                                   locale={locale}
                                   onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel}
                                   renderMessageActions={renderMessageActions}
+                                  renderMessageAddon={renderMessageAddon}
                             />
                           )}
                           </> : null}
@@ -2139,6 +2237,7 @@ export function ChatPanel({
         </div>
       )}
     </div>
+    </ToolResultRendererContext.Provider>
     </MarkdownLinkRendererContext.Provider>
     </AnnotationLabelsContext.Provider>
   );

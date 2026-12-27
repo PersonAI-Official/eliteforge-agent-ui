@@ -21,7 +21,7 @@ import {
   type ChatInputSuggestionLabels,
   type ChatSubmitMode,
 } from "@personai/agent-ui-chat-core";
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onBeforeUnmount, provide, ref, useSlots, watch } from "vue";
 import { cx } from "../utils";
 import ChatBubble from "./ChatBubble.vue";
 import HistoryWorkRail from "./HistoryWorkRail.vue";
@@ -30,9 +30,10 @@ import WaitingRail from "./WaitingRail.vue";
 import ChatUserInputGroup from "./ChatUserInputGroup.vue";
 import AguiRunWorkRail from "./AguiRunWorkRail.vue";
 import ChatAttachments from "./ChatAttachments.vue";
-import { ChatPanelProps } from "../types";
+import { ChatPanelProps, type ChatMessageAddonContext, type ChatToolResultSlotProps } from "../types";
 import { buildChatHistoryTurns } from "../chatHistory";
 import ChatHistoryRail from "./ChatHistoryRail.vue";
+import { CHAT_TOOL_RESULT_SLOT } from "../chatExtensionSlots";
 
 const props = withDefaults(defineProps<ChatPanelProps>(), {
   annotationLabels: () => defaultChatAnnotationLabels,
@@ -106,6 +107,31 @@ const emit = defineEmits<{
   send: [mode?: ChatSubmitMode];
   stop: [];
 }>();
+
+defineSlots<{
+  header?: () => any;
+  sidebar?: () => any;
+  composerHeader?: () => any;
+  composerTop?: () => any;
+  footerAddon?: (control: { disabled: boolean }) => any;
+  messageActions?: (props: { message: ChatMessage }) => any;
+  "message-actions"?: (props: { message: ChatMessage }) => any;
+  messageAddon?: (props: ChatMessageAddonContext) => any;
+  "message-addon"?: (props: ChatMessageAddonContext) => any;
+  toolResult?: (props: ChatToolResultSlotProps) => any;
+  "tool-result"?: (props: ChatToolResultSlotProps) => any;
+}>();
+
+const slots = useSlots();
+provide(CHAT_TOOL_RESULT_SLOT, (slotProps) => {
+  // Alias priority is uniform across extension slots: the camelCase name wins
+  // over the kebab-case one (#toolResult > #tool-result, #messageAddon >
+  // #message-addon, #messageActions > #message-actions).
+  const slot = slots.toolResult ?? slots["tool-result"];
+  // Without a host slot we return nothing so ToolCard keeps its collapsed
+  // default body (returning defaultView would force every card to expand).
+  return slot ? slot(slotProps) : [];
+});
 
 const annotationRootRef = ref<HTMLElement | null>(null);
 watch(annotationRootRef, (root, _, onCleanup) => { if (root) onCleanup(mountChatAnnotationPreviews(root)); }, { flush: 'post' });
@@ -381,8 +407,13 @@ onMounted(() => {
                   (content: string, message: ChatMessage) => emit('edit-message', content, message)
                 "
               >
-                <template v-if="$slots.messageActions" #messageActions="slotProps">
-                  <slot name="messageActions" v-bind="slotProps" />
+                <template v-if="$slots.messageActions || $slots['message-actions']" #messageActions="slotProps">
+                  <slot v-if="$slots.messageActions" name="messageActions" v-bind="slotProps" />
+                  <slot v-else name="message-actions" v-bind="slotProps" />
+                </template>
+                <template v-if="$slots.messageAddon || $slots['message-addon']" #messageAddon="slotProps">
+                  <slot v-if="$slots.messageAddon" name="messageAddon" v-bind="slotProps" />
+                  <slot v-else name="message-addon" v-bind="slotProps" />
                 </template>
               </ChatBubble>
               </div>
@@ -401,8 +432,13 @@ onMounted(() => {
                   (content: string, message: ChatMessage) => emit('edit-message', content, message)
                 "
               >
-                <template v-if="$slots.messageActions" #messageActions="slotProps">
-                  <slot name="messageActions" v-bind="slotProps" />
+                <template v-if="$slots.messageActions || $slots['message-actions']" #messageActions="slotProps">
+                  <slot v-if="$slots.messageActions" name="messageActions" v-bind="slotProps" />
+                  <slot v-else name="message-actions" v-bind="slotProps" />
+                </template>
+                <template v-if="$slots.messageAddon || $slots['message-addon']" #messageAddon="slotProps">
+                  <slot v-if="$slots.messageAddon" name="messageAddon" v-bind="slotProps" />
+                  <slot v-else name="message-addon" v-bind="slotProps" />
                 </template>
               </ChatBubble>
               </template>

@@ -19,12 +19,16 @@ import {
   toolResultErrorText,
   toolResultIsError,
   detectToolPresentationLocale,
+  type ChatMessage,
+  type ChatToolResultRenderContext,
   type ChatWorkRailLabels,
   type ToolWorkCard,
 } from "@personai/agent-ui-chat-core";
-import { computed, ref, watch } from "vue";
+import { Comment, Fragment, Text, computed, h, inject, ref, watch, type VNode } from "vue";
 import { cx } from "../utils";
 import CopyValueButton from "./CopyValueButton.vue";
+import ToolResultView from "./ToolResultView.vue";
+import { CHAT_TOOL_RESULT_SLOT } from "../chatExtensionSlots";
 
 const props = defineProps<{
   card: ToolWorkCard;
@@ -35,9 +39,12 @@ const props = defineProps<{
   compact?: boolean;
   /** Host language ('zh-CN' | 'en-US' | anything); falls back to label heuristics. */
   locale?: string;
+  /** Message that owns a history tool call, forwarded to the host slot. */
+  message?: ChatMessage;
 }>();
 
 const expanded = ref(false);
+const toolResultSlot = inject(CHAT_TOOL_RESULT_SLOT, undefined);
 
 const interactionInfo = computed(() => interactionToolSummary(props.card.toolName, props.card.args));
 const partial = computed(() => hasPendingBatchItems(props.card.result));
@@ -46,8 +53,8 @@ const batchOutcome = computed(() => toolBatchOutcome(props.card.result));
 const partialFailed = computed(() => !partial.value && Boolean(batchOutcome.value?.partialFailed));
 const failed = computed(() => {
   if (partial.value || partialFailed.value) return false;
-  if (batchOutcome.value) return batchOutcome.value.allFailed || Boolean(props.statusFailed);
-  return Boolean(props.statusFailed) || toolResultIsError(props.card.result);
+  if (batchOutcome.value) return batchOutcome.value.allFailed || Boolean(props.statusFailed) || props.card.isError === true;
+  return Boolean(props.statusFailed) || props.card.isError === true || toolResultIsError(props.card.result);
 });
 const running = computed(() => props.card.started && !complete.value);
 const subagentDispatch = computed(() => props.card.toolName.toLowerCase() === "agent_spawn");
@@ -60,7 +67,7 @@ const presentationLocale = computed(() => detectToolPresentationLocale(props.loc
 const operations = computed(() => toolOperationDetails(props.card.toolName, props.card.args, presentationLocale.value, props.card.result));
 const topLevelErrorText = computed(() => (
   !batchOutcome.value && failed.value
-    ? toolResultErrorText(props.card.result, { requireErrorFlag: !props.statusFailed })
+    ? toolResultErrorText(props.card.result, { requireErrorFlag: !props.statusFailed && props.card.isError !== true })
     : undefined
 ));
 // Interaction forms own their details; other rows expand only for visible fields.
@@ -69,6 +76,48 @@ const expandable = computed(() => interactionInfo.value === null && (
   || Boolean(batchOutcome.value?.items.some((item) => item.failed && item.errorText))
   || Boolean(topLevelErrorText.value)
 ));
+
+function hasRenderableVNodes(nodes: VNode[] | undefined): nodes is VNode[] {
+  if (!nodes?.length) return false;
+  return nodes.some((node) => {
+    if (!node) return false;
+    if (node.type === Comment) return false;
+    if (node.type === Fragment && Array.isArray(node.children)) return hasRenderableVNodes(node.children as VNode[]);
+    if (node.type === Text && !String(node.children ?? "").trim()) return false;
+    return true;
+  });
+}
+
+// Completed results are offered to the host slot even while the standard
+// operation details stay collapsed. An empty slot result keeps the existing
+// expandable body unchanged.
+const toolResultContext = computed<ChatToolResultRenderContext | null>(() => {
+  if (!(complete.value && Boolean(props.card.result) && interactionInfo.value === null)) return null;
+  return {
+    toolName: props.card.toolName,
+    ...(props.card.toolId ? { toolId: props.card.toolId } : {}),
+    toolCallId: props.card.toolCallId,
+    args: props.card.args,
+    result: props.card.result,
+    isError: failed.value,
+    status: props.card.status ?? (failed.value ? "Failed" : "Completed"),
+    ...(props.message ? { message: props.message } : {}),
+  };
+});
+const defaultToolResultView = computed<VNode | null>(() => (
+  toolResultContext.value
+    ? h(ToolResultView, { value: props.card.result, locale: props.locale })
+    : null
+));
+const customToolResult = computed<VNode[] | null>(() => {
+  if (!toolResultSlot || !toolResultContext.value || !defaultToolResultView.value) return null;
+  const nodes = toolResultSlot({
+    ...toolResultContext.value,
+    defaultView: defaultToolResultView.value,
+  });
+  return hasRenderableVNodes(nodes) ? nodes : null;
+});
+const CustomToolResult = () => customToolResult.value;
 const errorLabel = computed(() => presentationLocale.value.toLowerCase().startsWith("zh") ? "错误" : "Error");
 function operationOutcome(index: number) {
   return batchOutcome.value?.items.find((item) => item.index === index) ?? batchOutcome.value?.items[index];
@@ -197,6 +246,10 @@ function subagentDispatchedLabel(name: string) {
         <ChevronRight v-else :size="14" />
       </span>
     </component>
+
+    <div v-if="customToolResult" class="ef-chat__tool-result" data-tool-result-view="host">
+      <CustomToolResult />
+    </div>
 
     <div
       v-if="expandable && expanded"

@@ -447,3 +447,79 @@ RUN_ERROR + diagnostic → chat-core 校验 → runError notice → 内置 Trace
 ## 工具分组总数
 
 当前源码中，React/Vue 工具分组标题只显示已开始的工具调用总数，使用 `workRailLabels.tool.group(count)`，例如“13 个工具调用”；失败的调用也计入总数，一次批量调用计为一次。分组不再按命令、搜索、读写或其他操作分类统计，旧 `groupSummary` 回调保留类型兼容但不再调用。展开后的工具明细保持原有展示。消费方需安装包含此变更的 npm 版本后生效。
+
+## 聊天扩展挂点：工具结果、消息附加区与草稿插入
+
+以下 API 自 `1.0.0-preview.43` 起在 npm 发布中提供。
+
+### 类型（`@personai/agent-ui-chat-core`）
+
+```ts
+interface ChatToolResultRenderContext {
+  toolName: string;      // 运行时调用名（call name）
+  toolId?: string;       // 后端 tool.descriptor.id；历史记录提供，实时 AG-UI 调用可能没有
+  toolCallId?: string;
+  args?: unknown;
+  result: string;
+  isError?: boolean;     // 已完成的调用是否失败
+  status?: string;       // 原始状态，如 "Completed" | "Failed" | "Interrupted" | "Running"
+  message?: ChatMessage; // 已知所属消息时提供；实时 AG-UI 工作轨可能没有
+}
+interface ChatMessageAddonContext {
+  message: ChatMessage;
+  isStreaming?: boolean;
+  processMessage?: boolean;
+}
+```
+
+`toolId` 来自历史 `toolInvocation.toolId`，`isError`/`status` 来自历史状态或实时事件元数据；`ToolWorkCard` 同步新增 `toolId?`、`isError?`、`status?`。宿主匹配 `chat.tool-card` 的 `matchTools` 时应同时比对 `toolName`、`callName` 与 `toolId`（实时调用可能只有调用名）。工作轨按工具卡的 `stepId` 匹配所属 `ChatMessage` 并传入 `message`。
+
+### React
+
+`ChatPanel`、`ChatRuntimeWindow`（`ChatWindow` 继承 `ChatPanelProps`）新增：
+
+```ts
+type ChatToolResultRenderer = (context: ChatToolResultRenderContext, defaultView: ReactNode) => ReactNode;
+type ChatMessageAddonRenderer = (context: ChatMessageAddonContext) => ReactNode;
+renderToolResult?: ChatToolResultRenderer;
+renderMessageAddon?: ChatMessageAddonRenderer;
+```
+
+- `renderToolResult(context, defaultView)` 在工具调用完成且有 `result` 时调用；`context` 含 `toolName`、`toolId?`、`toolCallId?`、`args?`、`result`、`isError`、`status`、`message?`。`defaultView` 是内置的 `<ToolResultView value={result} locale={locale} />` 元素（`ToolResultView` 也已从 chat-react 导出，props 为 `{ value: string; locale?: string; showRaw?: boolean }`）。返回非空节点时，该节点自动显示在工具卡标题行下方，无需手动展开；返回 `null` 时保持原有可展开操作详情（参数/错误字段）不变。它是渲染回调而不是组件，不要在函数体内调用 hooks；需要 hooks 时返回一个组件元素。
+- `renderMessageAddon(context)` 在每条经 `ChatBubble` 渲染的普通消息（含 `SYSTEM` 通知消息；工作过程消息、异步任务通知与交互回执除外）的操作行之后渲染，`context` 含 `message`、`isStreaming`、`processMessage`。仅当回调返回非空内容时才渲染外层 `.ef-chat__message-addon` 容器（`null`、布尔值、空字符串、空数组或空 Fragment 不渲染，避免每条消息多出 8px 间距）。
+- 既有 `renderMessageActions(message)` 对用户与助手消息均生效，位置不变。
+- `ChatRuntimeSubmitter` 新增 `insertDraft(text: string, mode?: "append" | "replace"): void`。`replace` 写入完整文本；`append` 保留现有草稿，在现有草稿非空且两侧都没有空白边界时用 `\n` 连接；不会发送消息。通过 `submitterRef` 使用：
+
+```tsx
+const submitterRef = useRef<ChatRuntimeSubmitter>(null);
+<ChatRuntimeWindow {...props} submitterRef={submitterRef} renderToolResult={...} renderMessageAddon={...} />;
+submitterRef.current?.insertDraft("请总结当前番茄钟状态");
+```
+
+### Vue
+
+- `#tool-result="slotProps"`：`slotProps` 包含 `ChatToolResultRenderContext` 的字段（含 `toolId?`、`isError?`、`status?`）以及 `defaultView`（内置 `ToolResultView` 的 VNode）；`ToolResultView` 也已从 `@personai/agent-ui-chat-vue` 导出。返回值非空时自动显示在工具卡标题行下方；只返回空内容（如 `v-if` 不成立）时保持原有可展开操作详情。未提供 `#tool-result`/`#toolResult` 插槽时不会展开工具卡（保留原有折叠行为）。
+- `#message-addon="slotProps"`：`slotProps` 为 `ChatMessageAddonContext`（`message`、`isStreaming`、`processMessage`），渲染在消息操作行之后（含 `SYSTEM` 通知消息；工作过程消息、异步任务通知与交互回执除外）。插槽只产生空内容时不渲染 `.ef-chat__message-addon` 容器。
+- 插槽别名优先级统一为驼峰优先：`#toolResult` > `#tool-result`、`#messageAddon` > `#message-addon`、`#messageActions` > `#message-actions`。
+- `ChatRuntimeWindow` 通过 `defineExpose` 暴露 `insertDraft(text, mode?)`；Vue 的 `ChatRuntimeSubmitter` 仅暴露这一个方法（没有 React 端的 `submitterRef` 属性，也不暴露 submit/send）。用模板 ref 调用，类型 `ChatRuntimeSubmitter` 从 `@personai/agent-ui-chat-vue` 导出。受控模式（传入 `draft` prop）下连续同步调用会基于上一次写入值继续 `append`，无需等待父组件回写 props 后再调用：
+
+```vue
+<script setup lang="ts">
+import { ref } from "vue";
+import { ChatRuntimeWindow, type ChatRuntimeSubmitter } from "@personai/agent-ui-chat-vue";
+const chatRef = ref<ChatRuntimeSubmitter | null>(null);
+chatRef.value?.insertDraft("请总结当前番茄钟状态", "append");
+</script>
+<ChatRuntimeWindow ref="chatRef" :adapter="adapter" :config="{ floating: false }">
+  <template #tool-result="{ toolName, args, result, defaultView }">
+    <PomodoroCard v-if="toolName === 'pomodoro_start'" :args="args" :result="result" :fallback="defaultView" />
+  </template>
+  <template #message-addon="{ message }">
+    <MessageDrawer v-if="message.role === 'ASSISTANT'" :message="message" />
+  </template>
+</ChatRuntimeWindow>
+```
+
+样式挂点：`.ef-chat__message-addon` 与 `.ef-chat__tool-result`（`[data-tool-result-view="host"]`）；只负责布局，不新增主题变量。
+
+源码导航：`packages/chat-core/src/types.ts`、`packages/chat-react/src/{ChatPanel,ChatRuntimeWindow,ToolResultView}.tsx`、`packages/chat-vue/src/components/{ChatPanel,ChatRuntimeWindow,ChatBubble,ToolCard}.vue`、`packages/chat-vue/src/chatExtensionSlots.ts`。

@@ -121,6 +121,49 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+/**
+ * Framework-agnostic context for a host-provided chat tool result renderer
+ * (`renderToolResult` in React, `#tool-result` in Vue). Hosts use it to render
+ * a rich card for a tool call, for example a capability-provided `chat.tool-card`.
+ */
+export interface ChatToolResultRenderContext {
+  /** Runtime tool name (call name) that produced the result. */
+  toolName: string;
+  /**
+   * Canonical tool descriptor id (`tool.descriptor.id` on hosts that expose
+   * one), available from persisted history records. Live-only calls may omit
+   * it, so hosts should match against both `toolName` and `toolId`.
+   */
+  toolId?: string;
+  /** Tool call id preserved from the event or history record. */
+  toolCallId?: string;
+  /** Parsed tool arguments, when the host can provide them. */
+  args?: unknown;
+  /** Raw tool result payload; empty string when the call produced no payload. */
+  result: string;
+  /** True when the completed tool call ended in failure. */
+  isError?: boolean;
+  /**
+   * Execution status when known, e.g. `"Completed"`, `"Failed"`,
+   * `"Interrupted"`, `"Running"`.
+   */
+  status?: string;
+  /** Message owning the tool call, when the renderer knows one. */
+  message?: ChatMessage;
+}
+
+/**
+ * Framework-agnostic context for host content rendered below a message
+ * (`renderMessageAddon` in React, `#message-addon` in Vue).
+ */
+export interface ChatMessageAddonContext {
+  message: ChatMessage;
+  /** True while the assistant message is still streaming. */
+  isStreaming?: boolean;
+  /** True when the message is a work-rail process step rendered without its identity header. */
+  processMessage?: boolean;
+}
+
 export type ChatMessageAttachmentKind = ComposerAttachmentKind;
 
 export interface ChatMessageAttachment extends ComposerAttachment {}

@@ -85,6 +85,12 @@ interface ToastLikeCallback {
 export interface ChatRuntimeSubmitter {
   /** Submit host-generated content through the same admission and queue as the composer. */
   submit(input: Pick<SendChatMessageInput, "content" | "attachments">): Promise<boolean>;
+  /**
+   * Insert host-provided text into the composer draft without sending.
+   * `replace` sets the exact text; `append` keeps the current draft and joins
+   * with a newline when neither side already has a whitespace boundary.
+   */
+  insertDraft(text: string, mode?: "append" | "replace"): void;
 }
 
 export interface ChatRuntimeWindowProps {
@@ -159,6 +165,14 @@ export interface ChatRuntimeWindowProps {
   renderRunNoticeExtra?: ChatPanelProps["renderRunNoticeExtra"];
   /** Renders host buttons in every message action row, right after the built-in copy button. */
   renderMessageActions?: ChatPanelProps["renderMessageActions"];
+  /**
+   * Renders a completed tool result in its tool card, receiving the built-in
+   * `<ToolResultView />` element as `defaultView`. Returning `null` keeps the
+   * standard expandable tool card body unchanged.
+   */
+  renderToolResult?: ChatPanelProps["renderToolResult"];
+  /** Renders host content directly below every normal message, after the action row. */
+  renderMessageAddon?: ChatPanelProps["renderMessageAddon"];
 }
 
 function presentationReadHealthId(sessionId: string, runId: string) {
@@ -247,6 +261,8 @@ export function ChatRuntimeWindow({
   renderMarkdownLink,
   renderRunNoticeExtra,
   renderMessageActions,
+  renderToolResult,
+  renderMessageAddon,
 }: ChatRuntimeWindowProps) {
   const activeAdapter = useMemo(
     () => adapter ?? createMockChatAdapter(),
@@ -422,6 +438,21 @@ export function ChatRuntimeWindow({
     draftRef.current = next;
     if (controlledDraft === undefined) setInternalDraft(next);
     onDraftChange?.(next);
+  }
+
+  function insertDraft(text: string, mode: "append" | "replace" = "append") {
+    if (mode === "replace") {
+      setDraft(text);
+      return;
+    }
+    const current = draftRef.current;
+    if (!current) {
+      if (text) setDraft(text);
+      return;
+    }
+    if (!text) return;
+    const separator = /\s$/.test(current) || /^\s/.test(text) ? "" : "\n";
+    setDraft(`${current}${separator}${text}`);
   }
 
   function setPendingAttachments(nextValue: SetStateAction<ChatMessageAttachment[]>) {
@@ -1703,7 +1734,7 @@ export function ChatRuntimeWindow({
     }
   }
 
-  useImperativeHandle(submitterRef, () => ({ submit: handleSend }));
+  useImperativeHandle(submitterRef, () => ({ submit: handleSend, insertDraft }));
 
   async function handleQueue() {
     if (queueDisabled || userInputRequest || userInputAnswerPending) return;
@@ -2208,6 +2239,8 @@ export function ChatRuntimeWindow({
       renderMarkdownLink={renderMarkdownLink}
       renderRunNoticeExtra={renderRunNoticeExtra}
       renderMessageActions={renderMessageActions}
+      renderToolResult={renderToolResult}
+      renderMessageAddon={renderMessageAddon}
     />
   );
 
@@ -2311,6 +2344,8 @@ export function ChatRuntimeWindow({
       renderMarkdownLink={renderMarkdownLink}
       renderRunNoticeExtra={renderRunNoticeExtra}
       renderMessageActions={renderMessageActions}
+      renderToolResult={renderToolResult}
+      renderMessageAddon={renderMessageAddon}
       />
     );
   }
