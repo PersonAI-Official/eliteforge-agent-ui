@@ -586,7 +586,6 @@ export const MESSAGES: Record<ToolPresentationLocale, Record<string, string>> = 
 };
 
 const maxSubjectLength = 80;
-const maxWords = 4;
 
 let hostOverrides: ToolPresentationOverrides | undefined;
 
@@ -729,10 +728,17 @@ export function presentToolCall(
     };
   }
 
-  // Unrecognized / unregistered tool names stay clearly marked as invalid
-  // instead of leaking raw or humanized identifiers into the title.
+  // The identifier is valid, but the name vocabulary is unknown (for example a
+  // dynamically registered MCP tool). Present a readable fallback title instead
+  // of marking a successfully dispatched call as "Invalid tool call".
   return {
-    title: invalidTitle,
+    title: renderTemplate(messages["tool.title.fallback"] ?? "", {
+      name: humanizeToolName(name),
+      subject,
+      verb: verbKey ? messages[`tool.verb.${verbKey}`] ?? "" : "",
+      noun: nounKey ? messages[`tool.noun.${nounKey}`] ?? "" : "",
+    }),
+    subject: subject || undefined,
     nounKey,
     verbKey,
     rawToolName: name,
@@ -795,8 +801,7 @@ function tokenizeToolName(name: string): string[] {
     .trim()
     .toLowerCase()
     .split(/[._\-\s]+/)
-    .filter(Boolean)
-    .slice(0, maxWords);
+    .filter(Boolean);
 }
 
 type WordMatch = { key: string; start: number; length: number };
