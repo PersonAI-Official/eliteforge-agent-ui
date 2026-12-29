@@ -7,6 +7,14 @@ export * from "./ChatWindow";
 
 export { ChatA2UI } from "./ChatA2UI";
 export { ChatArtifacts } from "./ChatArtifacts";
+export {
+  McpElicitationCard,
+  type McpElicitationCardProps,
+} from "./McpElicitationCard";
+export {
+  McpStepUpAuthCard,
+  type McpStepUpAuthCardProps,
+} from "./McpStepUpAuthCard";
 export { ToolResultView } from "./ToolResultView";
 
 export { MotionProvider, AgentMotion, useMotion } from "@personai/agent-ui-motion-react";

@@ -1,5 +1,6 @@
 @import "../../chat-core/src/history-rail.css";
 @import "../../chat-core/src/annotations.css";
+@import "../../chat-core/src/mcp-cards.css";
 @import "../../composer-vue/dist/styles.css";
 @import "../../chat-core/dist/mermaid.css";
 @import "../../chat-theme/src/primitives.css";

@@ -12,6 +12,7 @@ import {
   historyMessages,
   historyEventRunId,
   historyUserInputRequests,
+  parseArtifacts,
   nativeUserInputBatchAnswer,
   pendingApprovalRequests,
   activeNativeUserInputRequests,
@@ -1260,7 +1261,7 @@ async function runMessage(
     }
   } finally {
     flushTurnText();
-    messages.value = messages.value.filter(message => !textStream.messageIds.includes(message.messageId) || Boolean(message.content.trim()) || Boolean(message.a2ui));
+    messages.value = messages.value.filter(message => !textStream.messageIds.includes(message.messageId) || Boolean(message.content.trim()) || Boolean(message.a2ui) || parseArtifacts(message.artifacts) !== null);
     if (streamingAssistantMessageCode.value === optimisticAssistantCode || textStream.messageIds.includes(streamingAssistantMessageCode.value ?? "")) {
       streamingAssistantMessageCode.value = null;
     }

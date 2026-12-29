@@ -5,7 +5,10 @@ Vue 3 聊天界面和运行时组件。包负责展示会话、消息、附件�
 ## 安装
 
 ```sh
-npm install @personai/agent-ui-chat-vue @personai/agent-ui-chat-core @personai/agent-ui-chat-theme
+npm install --save-exact \
+  @personai/agent-ui-chat-vue@1.0.0-preview.49 \
+  @personai/agent-ui-chat-core@1.0.0-preview.49 \
+  @personai/agent-ui-chat-theme@1.0.0-preview.49
 ```
 
 应用入口引入主题和组件样式：
@@ -64,8 +67,6 @@ const adapter = createMockChatAdapter();
 />
 ```
 
-此能力属于当前源码，消费方需安装包含该变更的 npm 版本后生效。
-
 ```vue
 <script setup lang="ts">
 import { ChatRuntimeWindow } from "@personai/agent-ui-chat-vue";
@@ -90,9 +91,9 @@ defineProps<{ adapter: ChatAdapter }>();
 
 组件文案可通过 props、主题 CSS 变量及 `@personai/agent-ui-chat-theme` 覆盖；头部、侧栏和底部可用 `#header`、`#sidebar`、`#footerAddon` slots 扩展。
 
-消息操作行（复制按钮所在行）可通过 `#messageActions="{ message }"` 作用域插槽追加宿主按钮，Vue 在每条消息的复制按钮之后渲染；返回节点复用同一行的 `ef-chat__icon-button` 样式即可对齐图标尺寸与悬停反馈。该能力从当前源码开始提供，消费方需安装包含该变更的 npm 版本。
+消息操作行（复制按钮所在行）可通过 `#messageActions="{ message }"` 作用域插槽追加宿主按钮，Vue 在每条消息的复制按钮之后渲染；返回节点复用同一行的 `ef-chat__icon-button` 样式即可对齐图标尺寸与悬停反馈。
 
-当前源码还提供聊天扩展插槽与草稿插入：
+`1.0.0-preview.43` 起提供聊天扩展插槽与草稿插入：
 
 - `#tool-result="{ toolName, toolId, toolCallId, args, result, isError, status, message, defaultView }"`（别名 `#toolResult`）：在工具完成且有结果时渲染，`defaultView` 是内置 `ToolResultView` 的 VNode（`ToolResultView` 也已从 `@personai/agent-ui-chat-vue` 导出）。插槽返回非空内容时自动显示在工具卡标题行下方（无需手动展开）；返回空内容时保持原有可展开操作详情。未提供插槽时不会展开工具卡。
 - `#message-addon="{ message, isStreaming, processMessage }"`（别名 `#messageAddon`）：在每条经 `ChatBubble` 渲染的普通消息（含 `SYSTEM` 通知；工作过程消息、异步任务通知与交互回执除外）的操作行之后渲染，外层使用 `.ef-chat__message-addon`；插槽只产生空内容时不渲染外层容器。
@@ -130,13 +131,15 @@ defineProps<{ adapter: ChatAdapter }>();
 
 一次调用中的批量条目仍属于同一个工具调用。实时运行、历史恢复和事件重放均遵循此规则。
 
-当前源码中，React/Vue 工具分组标题只显示已开始的工具调用总数，使用 `workRailLabels.tool.group(count)`，例如“13 个工具调用”；失败的调用也计入总数，一次批量调用计为一次。分组不再按命令、搜索、读写或其他操作分类统计，旧 `groupSummary` 回调保留类型兼容但不再调用。展开后的工具明细保持原有展示。消费方需安装包含此变更的 npm 版本后生效。
+React/Vue 工具分组标题只显示已开始的工具调用总数，使用 `workRailLabels.tool.group(count)`，例如“13 个工具调用”；失败的调用也计入总数，一次批量调用计为一次。分组不再按命令、搜索、读写或其他操作分类统计，旧 `groupSummary` 回调保留类型兼容但不再调用。展开后的工具明细保持原有展示。
 
 ## 导出
 
 - `ChatRuntimeWindow`：包含会话和消息状态管理的完整运行时。
 - `ChatPanel`：宿主自行管理状态时使用的低层聊天面板。
 - `ChatWindow`：悬浮、拖动和调整大小的聊天窗口。
+- `McpElicitationCard`（类型 `McpElicitationCardProps`）：纯展示的 MCP Elicitation（`form` / `url`）确认卡片，与 React 端共用 `chat-core` 模型与 CSS，并通过 `AgentMotion` 遵循 `MotionProvider`。使用回调 props（非 Vue emits）：`:request`、`:on-submit="(action, content) => ..."`、`:on-open-url="(url) => ..."`、`:labels`、`:disabled`。
+- `McpStepUpAuthCard`（类型 `McpStepUpAuthCardProps`）：纯展示的 MCP `403 insufficient_scope` 补充授权卡片，使用回调 props（非 Vue emits）：`:request`、`:authorize-url`、`:busy`、`:error`、`:on-authorize`、`:on-open-url`、`:on-dismiss`、`:labels`、`:disabled`；回退链接经 `safeMcpAuthUrl` 校验（无凭据 HTTPS 及 loopback HTTP）。
 
 完整 props 与 adapter 类型以包导出的 TypeScript 声明为准。
 
@@ -146,7 +149,7 @@ Finished context-compaction notices can expand block details supplied through `H
 
 `1.0.0-preview.29` 起，宿主可在失败的 `RUN_ERROR` 事件上附带 `diagnostic: { traceId, href }`；React/Vue 会在运行失败通知中渲染 Trace ID 与同源链路链接。文案通过 `workRailLabels.notices.traceId(traceId)` 和 `viewTrace` 覆盖，React 另支持 `renderRunNoticeExtra(notice)` 追加自定义内容。诊断随事件到达，历史投影不含 trace 信息；详见 `docs/integration-guide.md`。
 
-图片附件及结构化历史的图片以紧凑缩略图显示，点击查看原图。可通过 `--agent-ui-chat-image-thumbnail-width`、`--agent-ui-chat-image-thumbnail-height` 和 `--agent-ui-chat-image-thumbnail-radius` 调整，默认分别为 `112px`、`80px`、`10px`；此行为适用于当前源码，发布状态以 npm 版本为准。
+图片附件及结构化历史的图片以紧凑缩略图显示，点击查看原图。可通过 `--agent-ui-chat-image-thumbnail-width`、`--agent-ui-chat-image-thumbnail-height` 和 `--agent-ui-chat-image-thumbnail-radius` 调整，默认分别为 `112px`、`80px`、`10px`。
 
 用户历史图片与实时附件归入对应用户消息组，缩略图位于消息正文上方并沿右边缘对齐；多张图片自动换行，点击仍打开原图预览。助手和系统消息不使用用户消息的右对齐分组。
 

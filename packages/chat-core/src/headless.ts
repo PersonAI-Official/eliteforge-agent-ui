@@ -38,3 +38,5 @@ export * from "./toolActionSummary";
 export * from "./workClock";
 export * from "./workTodos";
 export * from "./runtimeMessages";
+export * from "./mcpElicitation";
+export * from "./mcpStepUpAuth";

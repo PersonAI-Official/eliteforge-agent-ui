@@ -35,6 +35,7 @@ import {
   historyMessages,
   historyEventRunId,
   historyUserInputRequests,
+  parseArtifacts,
   type SessionHistory,
   type HistoryCursor,
   removeQueuedChatSubmission,
@@ -1474,7 +1475,7 @@ export function ChatRuntimeWindow({
       }
     } finally {
       flushTurnText();
-      setMessages(current => current.filter(message => !textStream.messageIds.includes(message.messageId) || Boolean(message.content.trim()) || Boolean(message.a2ui)));
+      setMessages(current => current.filter(message => !textStream.messageIds.includes(message.messageId) || Boolean(message.content.trim()) || Boolean(message.a2ui) || parseArtifacts(message.artifacts) !== null));
       const ownsObserver = abortRef.current === abortController;
       setStreamingAssistantMessageCode((current) => (
         current === optimisticAssistantCode || textStream.messageIds.includes(current ?? "") ? null : current

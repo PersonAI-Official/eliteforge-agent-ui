@@ -43,22 +43,22 @@ Terminal 组件
 @personai:registry=https://registry.npmjs.org/
 ```
 
-按需安装并固定同一版本。以下以当前仓库版本 `1.0.0-preview.34` 为例；升级时同时更新所有使用的 Agent UI 包和锁文件。React 聊天示例：
+按需安装并固定同一版本。以下以当前仓库版本 `1.0.0-preview.49` 为例；升级时同时更新所有使用的 Agent UI 包和锁文件。React 聊天示例：
 
 ```sh
-npm install --save-exact @personai/agent-ui-chat-react@1.0.0-preview.34 @personai/agent-ui-chat-core@1.0.0-preview.34 @personai/agent-ui-chat-theme@1.0.0-preview.34
+npm install --save-exact @personai/agent-ui-chat-react@1.0.0-preview.49 @personai/agent-ui-chat-core@1.0.0-preview.49 @personai/agent-ui-chat-theme@1.0.0-preview.49
 ```
 
 Vue 聊天示例：
 
 ```sh
-npm install --save-exact @personai/agent-ui-chat-vue@1.0.0-preview.34 @personai/agent-ui-chat-core@1.0.0-preview.34 @personai/agent-ui-chat-theme@1.0.0-preview.34
+npm install --save-exact @personai/agent-ui-chat-vue@1.0.0-preview.49 @personai/agent-ui-chat-core@1.0.0-preview.49 @personai/agent-ui-chat-theme@1.0.0-preview.49
 ```
 
 终端示例：
 
 ```sh
-npm install --save-exact @personai/agent-ui-terminal@1.0.0-preview.34
+npm install --save-exact @personai/agent-ui-terminal@1.0.0-preview.49
 ```
 
 安装时还要满足对应包声明的 React、Vue 和 xterm peer dependencies。chat-theme 包含全局根色板与页面样式；已有设计系统可省略该包及其 import，改为提供公开 CSS 变量。终端安装脚本会修补 xterm 输入法行为，使用受限安装脚本策略时应核查并允许该包所需脚本。
@@ -240,7 +240,7 @@ ChatRuntimeWindow ── adapter.artifactAction ── 宿主执行
         └─ artifactContentUrl(inline) → 预览新标签页（RN 无此能力）
 ```
 
-React/Vue 组件属性相同：`artifacts`、`onAction`、`onPreview`、`labels`、`locale`、`states`。React Native 使用 `ArtifactList`（由 `MessageBubble` 自动挂载），动作以内联按钮行展示，不打开 URL；没有宿主提供的 `onPreview` 时不显示预览。该能力属于当前源码，消费方需安装包含此变更的 npm 版本后生效。
+React/Vue 组件属性相同：`artifacts`、`onAction`、`onPreview`、`labels`、`locale`、`states`。React Native 使用 `ArtifactList`（由 `MessageBubble` 自动挂载），动作以内联按钮行展示，不打开 URL；没有宿主提供的 `onPreview` 时不显示预览。
 
 ### 3.4 React Native
 
@@ -307,7 +307,7 @@ AI 是可选的：省略 `ai` 后，普通终端仍可使用。`createTerminalTr
 
 ## 5. 主题、文案和布局
 
-当前源码中，用户消息和正文答复下方的操作按钮、时间在桌面端悬停到对应消息或键盘聚焦时显示，隐藏时保留占位。触屏等不支持 hover 的设备保持可见。React/Vue 使用一致规则；过程区和系统通知不受影响。此行为从 `1.0.0-preview.4` 开始提供。
+用户消息和正文答复下方的操作按钮、时间在桌面端悬停到对应消息或键盘聚焦时显示，隐藏时保留占位。触屏等不支持 hover 的设备保持可见。React/Vue 使用一致规则；过程区和系统通知不受影响。此行为从 `1.0.0-preview.4` 开始提供。
 
 React 和 Vue 聊天消息都支持 fenced `mermaid` 代码块，按需加载 Mermaid，并使用当前聊天主题的字体和颜色。流式消息在代码块闭合后渲染图表；未闭合或语法错误时保留源码。普通代码块保持原样。
 
@@ -426,7 +426,7 @@ RUN_ERROR + diagnostic → chat-core 校验 → runError notice → 内置 Trace
 
 诊断来自事件，历史投影的 `HistoryRun.error` 不包含 trace 信息。宿主若要在刷新后仍保留链路入口，需要在历史响应中携带自己的诊断字段，或继续通过协议事件回放恢复。
 
-只有 `HistoryRun.status === "Failed"` 的运行才显示运行失败通知和错误详情。用户手动停止的运行在历史中是 `Interrupted`，即使带有 `error`（例如 `run was cancelled`）也只显示中性的停止状态；`RUN_ERROR` 的 `AGENT_CANCELLED`、`AGENT_RUN_STOPPED` 与 `CANCELLED` 同样归为停止。`historyRunFailure(run)` 封装了“仅失败运行有失败文案”的判断，`isChatCancellationError(raw, code)` 判断取消代码与旧宿主的取消文案，React、Vue 与 React Native 的工作轨共用它们。该修复当前仅在源码中，尚未包含在 `1.0.0-preview.41` 的 npm 发布中。
+只有 `HistoryRun.status === "Failed"` 的运行才显示运行失败通知和错误详情。用户手动停止的运行在历史中是 `Interrupted`，即使带有 `error`（例如 `run was cancelled`）也只显示中性的停止状态；`RUN_ERROR` 的 `AGENT_CANCELLED`、`AGENT_RUN_STOPPED` 与 `CANCELLED` 同样归为停止。`historyRunFailure(run)` 封装了“仅失败运行有失败文案”的判断，`isChatCancellationError(raw, code)` 判断取消代码与旧宿主的取消文案，React、Vue 与 React Native 的工作轨共用它们。
 
 ### 图片附件与历史回放
 
@@ -436,7 +436,7 @@ RUN_ERROR + diagnostic → chat-core 校验 → runError notice → 内置 Trace
 - `--agent-ui-chat-image-thumbnail-height`：默认 `80px`。
 - `--agent-ui-chat-image-thumbnail-radius`：默认 `10px`。
 
-这些变量可以从宿主容器继承；历史图片入口提供 `data-theme-part="chat-image-thumbnail"`。普通媒体图片采用同样的紧凑展示。此行为属于当前源码，消费方需安装包含该修复的发布版本后生效。
+这些变量可以从宿主容器继承；历史图片入口提供 `data-theme-part="chat-image-thumbnail"`。普通媒体图片采用同样的紧凑展示。
 
 用户历史图片与实时附件归入对应用户消息组，缩略图位于消息正文上方并沿右边缘对齐；多张图片自动换行，点击仍打开原图预览。助手和系统消息不使用用户消息的右对齐分组。
 
@@ -446,7 +446,7 @@ RUN_ERROR + diagnostic → chat-core 校验 → runError notice → 内置 Trace
 
 ## 工具分组总数
 
-当前源码中，React/Vue 工具分组标题只显示已开始的工具调用总数，使用 `workRailLabels.tool.group(count)`，例如“13 个工具调用”；失败的调用也计入总数，一次批量调用计为一次。分组不再按命令、搜索、读写或其他操作分类统计，旧 `groupSummary` 回调保留类型兼容但不再调用。展开后的工具明细保持原有展示。消费方需安装包含此变更的 npm 版本后生效。
+React/Vue 工具分组标题只显示已开始的工具调用总数，使用 `workRailLabels.tool.group(count)`，例如“13 个工具调用”；失败的调用也计入总数，一次批量调用计为一次。分组不再按命令、搜索、读写或其他操作分类统计，旧 `groupSummary` 回调保留类型兼容但不再调用。展开后的工具明细保持原有展示。
 
 ## 聊天扩展挂点：工具结果、消息附加区与草稿插入
 
@@ -523,3 +523,30 @@ chatRef.value?.insertDraft("请总结当前番茄钟状态", "append");
 样式挂点：`.ef-chat__message-addon` 与 `.ef-chat__tool-result`（`[data-tool-result-view="host"]`）；只负责布局，不新增主题变量。
 
 源码导航：`packages/chat-core/src/types.ts`、`packages/chat-react/src/{ChatPanel,ChatRuntimeWindow,ToolResultView}.tsx`、`packages/chat-vue/src/components/{ChatPanel,ChatRuntimeWindow,ChatBubble,ToolCard}.vue`、`packages/chat-vue/src/chatExtensionSlots.ts`。
+
+## MCP 交互卡片（since 1.0.0-preview.46，1.0.0-preview.48 完善校验与动效）
+
+`@personai/agent-ui-chat-core`（含 `/headless`）、`@personai/agent-ui-chat-react`、`@personai/agent-ui-chat-vue` 与 `@personai/agent-ui-chat-react-native` 提供两张纯展示 MCP 交互卡片及配套纯函数模型。Agent UI 不接管 MCP 协议、后端 hub、pending 恢复、AGUI 事件解析、API 提交、toast、i18n 或系统浏览器打开；全部副作用通过回调交由宿主处理。
+
+### 核心模型（`@personai/agent-ui-chat-core` 与 `/headless`）
+
+- **Elicitation**：`McpElicitationRequest`、`McpElicitationMode`（`"form" | "url"`）、`McpElicitationAction`（`"accept" | "decline" | "cancel"`）、`McpElicitationField`、`McpElicitationFieldSpec`、`McpElicitationFieldError`（含 `"format"` 与 `"enum"`）、`McpElicitationLabels`、`defaultMcpElicitationLabels`、`resolveMcpElicitationLabels`、`safeMcpElicitationUrl`、`safeMcpElicitationOrigin`、`readMcpElicitationSchema`、`createMcpElicitationInitialValue`、`validateMcpElicitationValue`、`buildMcpElicitationContent`、`mcpElicitationEnumOptionLabel`。
+- **Step-Up Auth**：`McpStepUpAuthRequest`、`McpStepUpAuthLabels`（含 `authorizeFailed`、`popupBlocked`）、`defaultMcpStepUpAuthLabels`、`resolveMcpStepUpAuthLabels`、`safeMcpAuthUrl`、`isOpenableMcpAuthUrl`。
+
+### 组件契约（React / Vue / React Native 对齐）
+
+- **`McpElicitationCard`**（React/Vue/RN 均导出 `McpElicitationCardProps`）：渲染 `form` 与 `url` 两种模式（统一默认标题 `"Approve MCP operation"`，不渲染冗余 `MCP` 或模式标签，URL 模式仅展示目标 Origin、完整 URL 与打开按钮）。Web 端使用 `AgentMotion` 接入统一动效。
+  - `request: McpElicitationRequest`
+  - `onSubmit: (action, content?) => void | Promise<void>`：reject/throw 时组件捕获并展示内联错误提示，同时保留已填表单值便于重试；支持异步竞态/卸载防护。
+  - `onOpenUrl?: (url) => boolean | Promise<boolean>`：返回 `false` 或抛错时展示 `labels.popupBlocked` 内联提示；未提供时不渲染打开按钮。
+  - `labels?: Partial<McpElicitationLabels>`、`disabled?: boolean`（Web 支持 `className`，RN 支持 `theme` / `style` / `testID`）。
+  - Vue 通过回调 props（`:on-submit`、`:on-open-url`）传入，而非 Vue emits。
+- **`McpStepUpAuthCard`**（React/Vue/RN 均导出 `McpStepUpAuthCardProps`）：渲染 `403 insufficient_scope` 缺失权限列表（自动去重）与一键补充授权操作（默认标题 `"Additional MCP authorization"`，仅保留 `403 insufficient_scope` 徽章）。
+  - `request: McpStepUpAuthRequest`、`authorizeUrl?: string | null`、`busy?: boolean`、`error?: string | null`
+  - `onAuthorize: () => void | Promise<void>`、`onOpenUrl?: (url) => void | boolean | Promise<void | boolean>`、`onDismiss: () => void`
+  - `labels?: Partial<McpStepUpAuthLabels>`、`disabled?: boolean`（`disabled` 同时禁用“稍后”按钮与回退链接；`authorizeUrl` 经 `safeMcpAuthUrl` 校验，仅允许无凭据 HTTPS 及 loopback HTTP）
+  - Vue 通过回调 props（`:on-authorize`、`:on-open-url`、`:on-dismiss`）传入，而非 Vue emits。
+
+主题挂点：`data-theme-part="mcp-elicitation-card"`（含 `data-mode="form" | "url"`）与 `data-theme-part="mcp-step-up-auth-card"`；Web 两端共用 `packages/chat-core/src/mcp-cards.css`，通过私有的 `--_mcp-*` 别名复用 `--agent-ui-chat-*`、`--agent-ui-control-*`、`--agent-ui-panel-*`、`--agent-ui-space-*` 与 `--color-*` 变量（不覆盖宿主公开变量），RN 复用 `ChatReactNativeTheme`（含 `subtleSurfaceColor`、`warningColor`、`warningBackgroundColor`、`dangerBackgroundColor`）。
+
+源码导航：`packages/chat-core/src/{mcpElicitation,mcpStepUpAuth}.ts`、`packages/chat-core/src/mcp-cards.css`、`packages/chat-react/src/{McpElicitationCard,McpStepUpAuthCard}.tsx`、`packages/chat-vue/src/components/{McpElicitationCard,McpStepUpAuthCard}.vue`、`packages/chat-react-native/src/{McpElicitationCard,McpStepUpAuthCard}.tsx`。

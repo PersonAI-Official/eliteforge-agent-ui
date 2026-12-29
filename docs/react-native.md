@@ -6,7 +6,7 @@ Agent UI 为 React Native / Expo 宿主提供两个平台包，并与 Web 包共
 | --- | --- |
 | `@personai/agent-ui-chat-core/headless` | 平台无关的消息、转录、工作轨/待办/计时、异步通知、工具展示、历史/A2UI 交互逻辑 |
 | `@personai/agent-ui-a2ui-react-native` | A2UI catalog → RN 原语渲染器（`Text`/`View`/`TextInput`/`Pressable`/`ScrollView`） |
-| `@personai/agent-ui-chat-react-native` | `ChatPanel`/`MessageList`/`MessageBubble`/`WorkRail`/`ArtifactList`/`Composer`/`ApprovalCard`/`ToolCard`/`A2UISurface` |
+| `@personai/agent-ui-chat-react-native` | `ChatPanel`/`MessageList`/`MessageBubble`/`WorkRail`/`ArtifactList`/`Composer`/`ApprovalCard`/`McpElicitationCard`/`McpStepUpAuthCard`/`ToolCard`/`A2UISurface` |
 
 React Native 宿主**不要**直接引入 `chat-core` 根入口、`chat-react` 或 `a2ui-react`：根入口包含 DOM 模块和 `mermaid`，后两者依赖 DOM/CSS。`chat-core/headless` 只导出平台无关模块，`a2ui-core` 的 `A2UIClient`/`Surface`/`Action` 契约保持共用。
 
@@ -27,9 +27,9 @@ RPC 客户端 / AG-UI 事件
 
 ```sh
 npm install --save-exact \
-  @personai/agent-ui-chat-react-native@1.0.0-preview.39 \
-  @personai/agent-ui-a2ui-react-native@1.0.0-preview.39 \
-  @personai/agent-ui-chat-core@1.0.0-preview.39
+  @personai/agent-ui-chat-react-native@1.0.0-preview.49 \
+  @personai/agent-ui-a2ui-react-native@1.0.0-preview.49 \
+  @personai/agent-ui-chat-core@1.0.0-preview.49
 ```
 
 `react`（>= 19.2）与 `react-native`（>= 0.70）由宿主提供，都是 peer dependency。两个 RN 包不导出样式入口，主题通过 JS token 传入，不涉及 CSS。
@@ -180,7 +180,7 @@ const theme = {
 };
 ```
 
-`A2UIReactNativeTheme` 字段：`textColor`、`mutedTextColor`、`surfaceColor`、`borderColor`、`primaryColor`、`primaryTextColor`、`dangerColor`、`borderRadius`、`spacing`。`ChatReactNativeTheme` 在此基础上增加 `panelColor`、`userBubbleColor`、`userBubbleTextColor`、`assistantBubbleColor`。
+`A2UIReactNativeTheme` 字段：`textColor`、`mutedTextColor`、`surfaceColor`、`borderColor`、`primaryColor`、`primaryTextColor`、`dangerColor`、`borderRadius`、`spacing`。`ChatReactNativeTheme` 在此基础上增加 `panelColor`、`subtleSurfaceColor`、`warningColor`、`warningBackgroundColor`、`dangerBackgroundColor`、`userBubbleColor`、`userBubbleTextColor`、`assistantBubbleColor`。
 
 ### 固定交互卡片
 
@@ -238,6 +238,7 @@ const clipboard = {
 - `MessageList` 与 `ChatPanel`（`1.0.0-preview.38` 起）与 `chat-react` 共用 `interactionMessages`、`historyWorkGroups`、`buildTranscriptPresentation`、`buildTranscriptWorkTimeline` 和 `extractWorkTodosFrom*`：支持 `HistoryWorkRail`、`AguiRunWorkRail`、`ToolGroupCard`、`ReasoningCard`、`WorkTodoCard`、`WaitingRail`、空历史过程消息抑制及工作轨内外 `historyWorkNoticeIds` 去重。
 - `ToolCard` 与 `chat-react` 对齐：支持 `nested`/`compact`/子代理派发与 `labels.tool.completed`/`running` 模板，标题使用 `toolCommandCountLabel` / `toolDisplayName`（批量命令显示“执行 N 个命令”），展开只展示 `toolOperationDetails` 的操作字段，从不渲染参数或结果 JSON；`result` 仅用于识别顶层 `isError`。
 - 审批/问答卡片使用 `ApprovalCard` + `nativeUserInputRequests`；A2UI 表面通过 `ChatA2uiSession` 水合状态并回传 `onA2UIAction`，不要另写一套交互协议。
+- MCP Elicitation 与 `403 insufficient_scope` 补充授权卡片使用 `McpElicitationCard` 与 `McpStepUpAuthCard`（复用 `chat-core/headless` 的 `readMcpElicitationSchema`、`validateMcpElicitationValue`、`safeMcpElicitationUrl`、`safeMcpAuthUrl` 等纯函数）。RN 端不直接调用 `Linking` 或业务 API，所有提交、授权与外部链接打开均通过 `onSubmit` / `onAuthorize` / `onOpenUrl` / `onDismiss` 回调交给宿主处理。
 
 ## 已知边界
 

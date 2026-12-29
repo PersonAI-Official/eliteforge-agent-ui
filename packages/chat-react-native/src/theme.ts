@@ -9,6 +9,10 @@ export type ChatStyle = Record<string, unknown>;
 /** Chat tokens extend the A2UI tokens so bubbles and rendered surfaces agree. */
 export interface ChatReactNativeTheme extends A2UIReactNativeTheme {
   panelColor: string;
+  subtleSurfaceColor: string;
+  warningColor: string;
+  warningBackgroundColor: string;
+  dangerBackgroundColor: string;
   userBubbleColor: string;
   userBubbleTextColor: string;
   assistantBubbleColor: string;
@@ -17,6 +21,10 @@ export interface ChatReactNativeTheme extends A2UIReactNativeTheme {
 export const defaultChatReactNativeTheme: ChatReactNativeTheme = {
   ...defaultA2UIReactNativeTheme,
   panelColor: "#ffffff",
+  subtleSurfaceColor: "#f6f8fa",
+  warningColor: "#7a5c14",
+  warningBackgroundColor: "#fdf6e3",
+  dangerBackgroundColor: "#ffebe9",
   userBubbleColor: "#0969da",
   userBubbleTextColor: "#ffffff",
   assistantBubbleColor: "#f6f8fa",

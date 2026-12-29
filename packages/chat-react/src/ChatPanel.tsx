@@ -1931,9 +1931,11 @@ export function ChatPanel({
   function renderProcessMessage(message: ChatMessage) {
     return <>
       <StructuredMessageDetails onPreviewImage={(source, alt) => setPreviewImage({ source, alt })} message={message} labels={workRailLabels} historyLabels={historyLabels} locale={locale} hasRunError={workTimeline.managedMessageIds.has(message.messageId) || displayedErrorRuns.has(message.runId ?? "") || lastHistoryErrorByRun.get(message.runId) !== message.messageId} />
-      {message.content.trim() || message.a2ui || message.interactionResponse ? <ChatBubble currentUserDisplayName={currentUserDisplayName} hideMessageIdentity={hideMessageIdentity} processMessage showAnnotationCitations={false} showActions={false} locale={locale}
+      {message.content.trim() || message.a2ui || message.interactionResponse || parseArtifacts(message.artifacts) ? <ChatBubble currentUserDisplayName={currentUserDisplayName} hideMessageIdentity={hideMessageIdentity} processMessage showAnnotationCitations={false} showActions={false} locale={locale}
         isStreaming={message.messageId === streamingAssistantMessageCode} message={message} a2uiSession={a2uiSession}
-        a2uiDisabled={a2uiDisabled} onA2UIAction={onA2UIAction} onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel} /> : null}
+        a2uiDisabled={a2uiDisabled} onA2UIAction={onA2UIAction}
+        artifactLabels={artifactLabels} artifactStates={artifactStates} onArtifactAction={onArtifactAction} onArtifactPreview={onArtifactPreview}
+        onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel} /> : null}
     </>;
   }
   function renderWorkRun(run: TranscriptWorkRun) {

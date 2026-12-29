@@ -6,8 +6,8 @@
 
 ```sh
 npm install --save-exact \
-  @personai/agent-ui-chat-react-native@1.0.0-preview.38 \
-  @personai/agent-ui-chat-core@1.0.0-preview.38
+  @personai/agent-ui-chat-react-native@1.0.0-preview.49 \
+  @personai/agent-ui-chat-core@1.0.0-preview.49
 ```
 
 peer dependencies：`react`（>= 19.2）、`react-native`（>= 0.70）。不导出 CSS 入口。
@@ -23,6 +23,8 @@ peer dependencies：`react`（>= 19.2）、`react-native`（>= 0.70）。不导�
 | `ArtifactList` | 交付文件行：标题、折叠、逐条状态/重试与内联动作按钮；不打开 URL |
 | `Composer` | 与 React/Vue 对齐的输入组件：附件、队列、建议、`steer`/`queue` 模式、`composerHeader`/`footerAddon`、`render*` 扩展位与 `clipboard` 适配器 |
 | `ApprovalCard` | 复用 `chat-core` 的 `createInteractionClient` 与 A2UI 交互组件渲染审批/问答；卡片自带边框与内边距，不再额外包一层卡片 |
+| `McpElicitationCard` | 纯展示的 MCP Elicitation（`form` / `url`）确认卡片，复用 `chat-core/headless` schema 解析、校验、HTTPS origin 安全检查与文案，通过 `onSubmit(action, content?)` 与 `onOpenUrl(url)` 交由宿主处理 |
+| `McpStepUpAuthCard` | 纯展示的 MCP `403 insufficient_scope` 补充授权卡片，展示缺失权限列表与补充授权入口，通过 `onAuthorize`、`onOpenUrl` 与 `onDismiss` 交由宿主处理 |
 | `InteractionReceipt` | 已回答/已批准的紧凑胶囊；点开展示逐题答案，与 Web 的 `InteractionReceipt` 对齐 |
 | `ToolCard` | 与 `chat-react` 一致的工具行：支持 `nested`/`compact`/子代理派发文案与 `labels.tool.completed`/`running` 模板，展开只显示 `toolOperationDetails` 的操作字段，不渲染参数或结果 JSON |
 | `A2UISurface` / `A2UIRenderer` | 从 `a2ui-react-native` 透传，方便单包接入 |
@@ -56,7 +58,7 @@ import type { ChatMessage } from "@personai/agent-ui-chat-core/headless";
 
 `ToolCard` 也接受可选的 `labels: ChatWorkRailLabels`，宿主可在其中提供 `tool.resolveName` 覆盖工具标题；默认标题与 Web 相同，来自 `toolCommandCountLabel` / `toolDisplayName`。`result` 只用于判断顶层 `isError`，不会展示原始输出。
 
-`ChatPanel`、`MessageList` 与 `MessageBubble` 支持 `renderMessageActions(message)`，在每条非工作轨消息气泡下方渲染宿主自定义操作按钮（与 `chat-react` 的 `renderMessageActions` 和 `chat-vue` 的 `#messageActions` 对齐）。该能力从当前源码开始提供，消费方需安装包含该变更的 npm 版本。
+`ChatPanel`、`MessageList` 与 `MessageBubble` 支持 `renderMessageActions(message)`，在每条非工作轨消息气泡下方渲染宿主自定义操作按钮（与 `chat-react` 的 `renderMessageActions` 和 `chat-vue` 的 `#messageActions` 对齐）。
 
 ## 消息批注
 
@@ -67,8 +69,6 @@ import type { ChatMessage } from "@personai/agent-ui-chat-core/headless";
 - 单独使用 `MessageBubble` 时，传入当前轮次的 `annotations`、`annotationLabels` 与 `showAnnotationCitations`；只有调用方确认为最终答复时才将 `showAnnotationCitations` 设为 `true`。
 - `chat-core/headless` 导出平台无关的 `chatAnnotationsByMessage`、`chatAnnotationAnswerMessageIds`、`chatAnnotationTooltip` 和 `chatAnnotationForHref`。`MessageList` 用工作轨解析出的 `finalMessageId` 计算最终答复；没有工作轨数据的普通消息列表回退到该轮最后一条助手消息。
 - 文本划线选择、评论编辑与待发送批注仍是 Web 专属能力；RN 只展示消息数据里已有的批注。
-
-该能力从当前源码开始提供，消费方需安装包含该变更的 npm 版本。
 
 ## 交付文件
 
@@ -109,9 +109,16 @@ import type { ChatMessage } from "@personai/agent-ui-chat-core/headless";
 
 移动端剪贴板通常只有一张图片或一个 URL；多文件需宿主原生模块。图片压缩属于宿主上传职责。
 
+## MCP 交互卡片
+
+`McpElicitationCard` 与 `McpStepUpAuthCard` 复用 `@personai/agent-ui-chat-core/headless` 的数据模型、schema 校验与 URL 安全检查，不直接调用宿主 API、toast 或 `Linking`：
+
+- `McpElicitationCard`：`request`、`onSubmit(action, content?)`、`onOpenUrl?(url)`、`labels?`、`disabled?`、`theme?`、`style?`、`testID?`。支持 `form`（`string`/`number`/`integer`/`boolean`/`enum`，可选枚举支持再次点击取消选中）与 `url`（仅允许无凭据 HTTPS）两种模式。
+- `McpStepUpAuthCard`：`request`、`authorizeUrl?`、`busy?`、`error?`、`onAuthorize`、`onOpenUrl?(url)`、`onDismiss`、`labels?`、`disabled?`、`theme?`、`style?`、`testID?`。回退链接通过 `safeMcpAuthUrl` 校验（允许无凭据 HTTPS 及 loopback HTTP），仅在同时提供有效 `authorizeUrl` 与 `onOpenUrl` 时渲染。
+
 ## 主题
 
-`ChatReactNativeTheme` 在 A2UI token 基础上增加 `panelColor`、`userBubbleColor`、`userBubbleTextColor`、`assistantBubbleColor`；通过 `theme` prop 传入，所有组件共享 `defaultChatReactNativeTheme` 默认值。
+`ChatReactNativeTheme` 在 A2UI token 基础上增加 `panelColor`、`subtleSurfaceColor`、`warningColor`、`warningBackgroundColor`、`dangerBackgroundColor`、`userBubbleColor`、`userBubbleTextColor`、`assistantBubbleColor`；通过 `theme` prop 传入，所有组件共享 `defaultChatReactNativeTheme` 默认值。
 
 ## 边界
 

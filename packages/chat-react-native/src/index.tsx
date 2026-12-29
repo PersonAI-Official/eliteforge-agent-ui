@@ -12,6 +12,8 @@ export type {
   ComposerSuggestionLabels,
 } from "@personai/agent-ui-composer-core";
 export * from "./ApprovalCard";
+export * from "./McpElicitationCard";
+export * from "./McpStepUpAuthCard";
 export * from "./InteractionReceipt";
 export * from "./ToolCard";
 export * from "./WorkRail";

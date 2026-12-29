@@ -1,0 +1,571 @@
+/* Shared by chat-react and chat-vue; no Tailwind or host UI dependency.
+   All colors, spacing, radii, and motion reuse public --agent-ui-* / --color-*
+   tokens via private --_mcp-* aliases without redefining public tokens. */
+
+:where(.ef-chat__mcp-card) {
+  --_mcp-surface: var(--agent-ui-chat-surface, var(--agent-ui-chat-surface-color, var(--color-elevated-surface, #ffffff)));
+  --_mcp-surface-strong: var(--agent-ui-chat-surface-strong, var(--agent-ui-chat-surface-strong-color, var(--color-surface-container-lowest, #ffffff)));
+  --_mcp-surface-muted: var(--agent-ui-chat-surface-muted, var(--agent-ui-chat-surface-muted-color, var(--color-surface-container-low, #f7f3f2)));
+  --_mcp-surface-soft: var(--agent-ui-chat-surface-soft, var(--agent-ui-chat-surface-soft-color, var(--color-surface-container, #f1edec)));
+  --_mcp-text: var(--agent-ui-chat-text, var(--agent-ui-chat-text-color, var(--color-on-surface, #1c1b1b)));
+  --_mcp-text-muted: var(--agent-ui-chat-text-muted, var(--agent-ui-chat-text-muted-color, var(--color-on-surface-variant, #444748)));
+  --_mcp-border: var(--agent-ui-chat-border, var(--agent-ui-chat-border-color, var(--color-outline-variant, #c4c7c7)));
+  --_mcp-hover: var(--agent-ui-chat-hover, var(--agent-ui-chat-hover-color, var(--color-hover-surface, #f2f2f7)));
+  --_mcp-focus: var(--agent-ui-chat-focus, var(--agent-ui-chat-focus-color, var(--color-focus-ring, #2f5f9f)));
+  --_mcp-primary: var(--agent-ui-chat-primary, var(--agent-ui-chat-primary-color, var(--color-primary, #000000)));
+  --_mcp-on-primary: var(--agent-ui-chat-on-primary, var(--agent-ui-chat-on-primary-color, var(--color-on-primary, #ffffff)));
+  --_mcp-danger: var(--agent-ui-chat-danger, var(--agent-ui-chat-danger-color, var(--color-error, #ba1a1a)));
+  --_mcp-warning: var(--color-warning, #8a6a1f);
+  --_mcp-warning-bg: var(--color-warning-container, color-mix(in srgb, var(--_mcp-warning) 14%, var(--_mcp-surface-strong)));
+  --_mcp-warning-text: var(--color-on-warning-container, var(--_mcp-text));
+  --_mcp-error-bg: var(--color-error-container, color-mix(in srgb, var(--_mcp-danger) 14%, var(--_mcp-surface-strong)));
+  --_mcp-error-text: var(--color-on-error-container, var(--_mcp-danger));
+  --_mcp-border-width: var(--agent-ui-border-width, 1px);
+  --_mcp-focus-width: var(--agent-ui-focus-ring-width, 2px);
+  --_mcp-focus-offset: var(--agent-ui-focus-ring-offset, 2px);
+  --_mcp-disabled-opacity: var(--agent-ui-disabled-opacity, 0.5);
+  --_mcp-font-mono: var(--agent-ui-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+}
+
+.ef-chat__mcp-card {
+  display: flex;
+  flex-direction: column;
+  container: ef-mcp-card / inline-size;
+  min-width: 0;
+  width: 100%;
+  max-height: min(60vh, 32rem);
+  max-height: min(60dvh, 32rem);
+  overflow: hidden;
+  border: var(--_mcp-border-width) solid var(--_mcp-border);
+  border-radius: var(--_agent-ui-panel-radius, var(--agent-ui-panel-radius, 8px));
+  background: var(--_mcp-surface-strong);
+  color: var(--_mcp-text);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
+  font-family: var(--_agent-ui-font, var(--agent-ui-font, var(--font-sans, Inter, sans-serif)));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-chat__mcp-spinner {
+    animation: none;
+  }
+}
+
+[data-agent-motion-policy="off"] .ef-chat__mcp-spinner,
+[data-agent-motion-policy="reduced"] .ef-chat__mcp-spinner {
+  animation: none;
+}
+
+.ef-chat__mcp-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.ef-chat__mcp-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--agent-ui-space-1-5, 6px);
+  padding: var(--agent-ui-space-3-5, 14px) var(--_agent-ui-panel-padding, var(--agent-ui-space-4, 16px)) var(--agent-ui-space-3, 12px);
+  border-bottom: var(--_mcp-border-width) solid color-mix(in srgb, var(--_mcp-border) 55%, transparent);
+  flex: none;
+}
+
+.ef-chat__mcp-card-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--agent-ui-space-1-5, 6px) var(--agent-ui-space-2, 8px);
+  min-width: 0;
+}
+
+.ef-chat__mcp-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--_mcp-text);
+}
+
+.ef-chat__mcp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--agent-ui-space-1, 4px);
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ef-chat__mcp-badge--warning {
+  border: var(--_mcp-border-width) solid color-mix(in srgb, var(--_mcp-warning) 28%, transparent);
+  background: var(--_mcp-warning-bg);
+  color: var(--_mcp-warning-text);
+}
+
+.ef-chat__mcp-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--agent-ui-space-1, 4px) var(--agent-ui-space-1-5, 6px);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--_mcp-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.ef-chat__mcp-meta-code {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: var(--_agent-ui-control-radius, var(--agent-ui-control-radius, 4px));
+  background: var(--_mcp-surface-soft);
+  color: var(--_mcp-text);
+  font-family: var(--_mcp-font-mono);
+  font-size: 11.5px;
+}
+
+.ef-chat__mcp-message {
+  margin: 2px 0 0;
+  font-size: clamp(13px, calc(var(--agent-ui-system-font-size, 14px) * 0.9375), 18px);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--_mcp-text);
+}
+
+.ef-chat__mcp-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--agent-ui-space-3-5, 14px);
+  padding: var(--agent-ui-space-3-5, 14px) var(--_agent-ui-panel-padding, var(--agent-ui-space-4, 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+
+.ef-chat__mcp-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--agent-ui-space-3-5, 14px) var(--agent-ui-space-4, 16px);
+}
+
+.ef-chat__mcp-fields[data-columns="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container ef-mcp-card (max-width: 520px) {
+  .ef-chat__mcp-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .ef-chat__mcp-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ef-chat__mcp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ef-chat__mcp-field-label-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--agent-ui-space-1, 4px);
+  min-width: 0;
+}
+
+.ef-chat__mcp-field-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--_mcp-text);
+  overflow-wrap: anywhere;
+}
+
+.ef-chat__mcp-required {
+  color: var(--_mcp-danger);
+  font-weight: 600;
+}
+
+.ef-chat__mcp-field-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--_mcp-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.ef-chat__mcp-input,
+.ef-chat__mcp-select {
+  width: 100%;
+  min-width: 0;
+  height: var(--_agent-ui-control-height, var(--agent-ui-control-height, 2rem));
+  padding: 0 var(--_agent-ui-control-padding, var(--agent-ui-control-padding, 0.625rem));
+  border: var(--_mcp-border-width) solid var(--_mcp-border);
+  border-radius: var(--_agent-ui-control-radius, var(--agent-ui-control-radius, 6px));
+  background: var(--_mcp-surface);
+  color: var(--_mcp-text);
+  font: inherit;
+  font-size: var(--_agent-ui-control-font-size, var(--agent-ui-control-font-size, 0.8125rem));
+  line-height: 1.4;
+  transition: border-color var(--_agent-ui-duration, 120ms) ease, box-shadow var(--_agent-ui-duration, 120ms) ease;
+}
+
+.ef-chat__mcp-select {
+  padding-right: 30px;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.ef-chat__mcp-select option {
+  background-color: var(--_mcp-surface-strong);
+  color: var(--_mcp-text);
+}
+
+.ef-chat__mcp-input:focus-visible,
+.ef-chat__mcp-select:focus-visible {
+  outline: var(--_mcp-focus-width) solid var(--_mcp-focus);
+  outline-offset: 1px;
+  border-color: var(--_mcp-focus);
+}
+
+.ef-chat__mcp-input[aria-invalid="true"],
+.ef-chat__mcp-select[aria-invalid="true"] {
+  border-color: var(--_mcp-danger);
+}
+
+.ef-chat__mcp-input:disabled,
+.ef-chat__mcp-select:disabled {
+  opacity: var(--_mcp-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.ef-chat__mcp-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: var(--_agent-ui-control-height, var(--agent-ui-control-height, 2rem));
+}
+
+.ef-chat__mcp-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  border: var(--_mcp-border-width) solid var(--_mcp-border);
+  border-radius: 999px;
+  background: var(--_mcp-surface-soft);
+  cursor: pointer;
+  transition: background-color var(--_agent-ui-duration, 140ms) ease, border-color var(--_agent-ui-duration, 140ms) ease;
+}
+
+.ef-chat__mcp-switch[aria-checked="true"] {
+  background: var(--_mcp-primary);
+  border-color: transparent;
+}
+
+.ef-chat__mcp-switch[aria-invalid="true"] {
+  border-color: var(--_mcp-danger);
+}
+
+.ef-chat__mcp-switch-thumb {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--_mcp-text-muted);
+  transform: translateX(0);
+  transition: transform var(--_agent-ui-duration, 140ms) ease, background-color var(--_agent-ui-duration, 140ms) ease;
+}
+
+.ef-chat__mcp-switch[aria-checked="true"] .ef-chat__mcp-switch-thumb {
+  background: var(--_mcp-on-primary);
+  transform: translateX(16px);
+}
+
+.ef-chat__mcp-switch:focus-visible {
+  outline: var(--_mcp-focus-width) solid var(--_mcp-focus);
+  outline-offset: var(--_mcp-focus-offset);
+}
+
+.ef-chat__mcp-switch:disabled {
+  opacity: var(--_mcp-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.ef-chat__mcp-switch-hint {
+  font-size: 12px;
+  color: var(--_mcp-text-muted);
+}
+
+.ef-chat__mcp-field-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--_mcp-danger);
+}
+
+.ef-chat__mcp-empty {
+  margin: 0;
+  padding: var(--agent-ui-space-2-5, 10px) var(--agent-ui-space-3, 12px);
+  border-radius: var(--_agent-ui-panel-radius, var(--agent-ui-panel-radius, 8px));
+  border: var(--_mcp-border-width) dashed var(--_mcp-border);
+  background: var(--_mcp-surface-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--_mcp-text-muted);
+}
+
+.ef-chat__mcp-url-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--agent-ui-space-2, 8px);
+  padding: var(--agent-ui-space-3, 12px) var(--agent-ui-space-3-5, 14px);
+  border-radius: var(--_agent-ui-panel-radius, var(--agent-ui-panel-radius, 8px));
+  border: var(--_mcp-border-width) solid color-mix(in srgb, var(--_mcp-warning) 32%, var(--_mcp-border));
+  background: var(--_mcp-surface-muted);
+}
+
+.ef-chat__mcp-url-box[data-valid="false"] {
+  border-color: color-mix(in srgb, var(--_mcp-danger) 50%, var(--_mcp-border));
+}
+
+.ef-chat__mcp-section-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--_mcp-text-muted);
+}
+
+.ef-chat__mcp-origin-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ef-chat__mcp-origin-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-success, #4f6f52);
+}
+
+.ef-chat__mcp-origin-icon--invalid {
+  color: var(--_mcp-danger);
+}
+
+.ef-chat__mcp-origin {
+  margin: 0;
+  font-family: var(--_mcp-font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  word-break: break-all;
+  color: var(--_mcp-text);
+}
+
+.ef-chat__mcp-full-url {
+  margin: 0;
+  padding: var(--agent-ui-space-1-5, 6px) var(--agent-ui-space-2, 8px);
+  border-radius: var(--_agent-ui-control-radius, var(--agent-ui-control-radius, 6px));
+  background: var(--_mcp-surface);
+  border: var(--_mcp-border-width) solid color-mix(in srgb, var(--_mcp-border) 65%, transparent);
+  font-family: var(--_mcp-font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  word-break: break-all;
+  color: var(--_mcp-text-muted);
+}
+
+.ef-chat__mcp-url-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--agent-ui-space-2, 8px);
+  padding-top: 2px;
+}
+
+.ef-chat__mcp-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--agent-ui-space-2, 8px);
+  margin: 0;
+  padding: var(--agent-ui-space-2, 8px) var(--agent-ui-space-2-5, 10px);
+  border-radius: var(--_agent-ui-control-radius, var(--agent-ui-control-radius, 6px));
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ef-chat__mcp-notice > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ef-chat__mcp-notice--warning {
+  border: var(--_mcp-border-width) solid color-mix(in srgb, var(--_mcp-warning) 30%, transparent);
+  background: var(--_mcp-warning-bg);
+  color: var(--_mcp-warning-text);
+}
+
+.ef-chat__mcp-notice--error {
+  border: var(--_mcp-border-width) solid color-mix(in srgb, var(--_mcp-danger) 32%, transparent);
+  background: var(--_mcp-error-bg);
+  color: var(--_mcp-error-text);
+}
+
+.ef-chat__mcp-scope-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--agent-ui-space-1-5, 6px);
+}
+
+.ef-chat__mcp-scope-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--agent-ui-space-1-5, 6px);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ef-chat__mcp-scope-chip {
+  padding: var(--agent-ui-space-1, 4px) var(--agent-ui-space-2, 8px);
+  border-radius: var(--_agent-ui-control-radius, var(--agent-ui-control-radius, 6px));
+  border: var(--_mcp-border-width) solid color-mix(in srgb, var(--_mcp-border) 80%, transparent);
+  background: var(--_mcp-surface-muted);
+  font-family: var(--_mcp-font-mono);
+  font-size: 12px;
+  line-height: 1.35;
+  word-break: break-all;
+  color: var(--_mcp-text);
+}
+
+.ef-chat__mcp-auth-link {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.ef-chat__mcp-auth-link a {
+  color: var(--color-accent, var(--_mcp-focus));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ef-chat__mcp-auth-link [aria-disabled="true"] {
+  color: var(--_mcp-text-muted);
+  opacity: var(--_mcp-disabled-opacity);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: not-allowed;
+}
+
+.ef-chat__mcp-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--agent-ui-space-2, 8px);
+  padding: var(--agent-ui-space-2-5, 10px) var(--_agent-ui-panel-padding, var(--agent-ui-space-4, 16px));
+  border-top: var(--_mcp-border-width) solid color-mix(in srgb, var(--_mcp-border) 55%, transparent);
+  background: color-mix(in srgb, var(--_mcp-surface-muted) 60%, var(--_mcp-surface-strong));
+  flex: none;
+}
+
+@container ef-mcp-card (max-width: 380px) {
+  .ef-chat__mcp-card-footer {
+    justify-content: flex-end;
+    gap: var(--agent-ui-space-1-5, 6px);
+  }
+}
+
+.ef-chat__mcp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--agent-ui-space-1-5, 6px);
+  min-height: var(--_agent-ui-control-height, var(--agent-ui-control-height, 2rem));
+  padding: 0 var(--_agent-ui-control-padding, var(--agent-ui-control-padding, 0.75rem));
+  border-radius: var(--_agent-ui-control-radius, var(--agent-ui-control-radius, 6px));
+  font: inherit;
+  font-size: var(--_agent-ui-control-font-size, var(--agent-ui-control-font-size, 0.8125rem));
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--_agent-ui-duration, 120ms) ease, border-color var(--_agent-ui-duration, 120ms) ease, color var(--_agent-ui-duration, 120ms) ease, opacity var(--_agent-ui-duration, 120ms) ease;
+}
+
+.ef-chat__mcp-btn--ghost {
+  border: var(--_mcp-border-width) solid transparent;
+  background: transparent;
+  color: var(--_mcp-text-muted);
+}
+
+.ef-chat__mcp-btn--ghost:hover:not(:disabled) {
+  background: var(--_mcp-hover);
+  color: var(--_mcp-text);
+}
+
+.ef-chat__mcp-btn--outline {
+  border: var(--_mcp-border-width) solid var(--_mcp-border);
+  background: var(--_mcp-surface);
+  color: var(--_mcp-text);
+}
+
+.ef-chat__mcp-btn--outline:hover:not(:disabled) {
+  background: var(--_mcp-hover);
+  border-color: color-mix(in srgb, var(--_mcp-text) 24%, var(--_mcp-border));
+}
+
+.ef-chat__mcp-btn--primary {
+  border: var(--_mcp-border-width) solid transparent;
+  background: var(--_mcp-primary);
+  color: var(--_mcp-on-primary);
+}
+
+.ef-chat__mcp-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--_mcp-primary) 88%, var(--_mcp-surface));
+}
+
+.ef-chat__mcp-btn:focus-visible {
+  outline: var(--_mcp-focus-width) solid var(--_mcp-focus);
+  outline-offset: var(--_mcp-focus-offset);
+}
+
+.ef-chat__mcp-btn:disabled {
+  opacity: var(--_mcp-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.ef-chat__mcp-spinner {
+  animation: ef-mcp-spin var(--agent-ui-motion-spin-duration, 1s) linear infinite;
+}
+
+@keyframes ef-mcp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

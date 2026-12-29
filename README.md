@@ -125,11 +125,13 @@ Finished context-compaction notices can expand block details supplied through `H
 
 `1.0.0-preview.9` 为 React 和 Vue 工具组中执行中的圆点添加呼吸动画，并遵循系统减少动态效果设置。
 
-`1.0.0-preview.10` 在 React 和 Vue 工作过程的每条消息悬停或聚焦时显示复制按钮和时间，触屏设备始终显示。当前源码移除了工作过程内的逐条操作行：复制和时间只保留在最终答复上，中间步骤下方不再预留操作行高度。
+`1.0.0-preview.10` 在 React 和 Vue 工作过程的每条消息悬停或聚焦时显示复制按钮和时间，触屏设备始终显示；后续版本移除了工作过程内的逐条操作行，复制和时间只保留在最终答复上，中间步骤下方不再预留操作行高度。
 
 `1.0.0-preview.31` 起，浏览器终端的思考、工具组和单个工具在运行中即可展开和收起。流式事件只更新内容，不会折叠用户已展开的详情，运行结束也不重置展开状态；工具参数与结果可在运行中和结束后查看，“终止会话”行为不变。详见终端包 README 与接入文档。
 
-当前源码为 React/Vue 聊天新增工具结果渲染回调（`renderToolResult` / `#tool-result`，内置 `<ToolResultView />` 作为回退，`context` 含 `toolId?`、`isError?`、`status?` 并可按 `stepId` 关联所属 `message`）、消息下方附加区（`renderMessageAddon` / `#message-addon`）以及 `ChatRuntimeSubmitter.insertDraft(text, mode?)`，详见 `docs/integration-guide.md` 与两端 README。Vue 未提供工具结果插槽时保持工具卡折叠；附加区只在有实际内容时渲染容器；插槽别名统一为驼峰优先。
+`1.0.0-preview.43` 起为 React/Vue 聊天提供工具结果渲染回调（`renderToolResult` / `#tool-result`，内置 `<ToolResultView />` 作为回退，`context` 含 `toolId?`、`isError?`、`status?` 并可按 `stepId` 关联所属 `message`）、消息下方附加区（`renderMessageAddon` / `#message-addon`）以及 `ChatRuntimeSubmitter.insertDraft(text, mode?)`，详见 `docs/integration-guide.md` 与两端 README。Vue 未提供工具结果插槽时保持工具卡折叠；附加区只在有实际内容时渲染容器；插槽别名统一为驼峰优先。
+
+`1.0.0-preview.46` 起（`1.0.0-preview.48` 完善 schema/格式校验、URL 安全检查、动效接入与 RN 主题 token），`chat-core`（含 `/headless`）、`chat-react`、`chat-vue` 与 `chat-react-native` 统一提供纯展示的 `McpElicitationCard` 与 `McpStepUpAuthCard` 交互卡片，详见 `docs/integration-guide.md`。
 
 ## License
 
