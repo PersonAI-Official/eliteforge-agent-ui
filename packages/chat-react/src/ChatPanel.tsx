@@ -546,7 +546,7 @@ function AsyncTaskNoticeCard({
           </span>
           <span className="ef-chat__tool-toggle-text">
             <span className="ef-chat__tool-title-row">
-              <span className="ef-chat__tool-title">{notice.title}</span>
+              <span className="ef-chat__tool-title" title={notice.title}>{notice.title}</span>
             </span>
           </span>
         </span>
@@ -914,6 +914,7 @@ function ToolCard({
     ? subagentDispatchedLabel(card.subagentName || "", labels)
     : statusLabel ? toolName : (complete ? toolCopy.completed(toolName) : toolCopy.running(toolName));
   const nestedToolLabel = card.subagentName !== undefined ? toolLabel : toolCompactLabel(card.toolName, card.args, toolName, presentationLocale);
+  const toolTitle = commandCountLabel ?? (nested || compact && nestedToolLabel !== toolName ? nestedToolLabel : toolLabel);
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
@@ -977,8 +978,9 @@ function ToolCard({
                   "ef-chat__tool-title",
                   nested && "ef-chat__tool-title--nested",
                 )}
+                title={toolTitle}
               >
-                {commandCountLabel ?? (nested || compact && nestedToolLabel !== toolName ? nestedToolLabel : toolLabel)}
+                {toolTitle}
               </span>
             </span>
           </span>

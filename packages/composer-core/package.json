@@ -1,6 +1,6 @@
 {
   "name": "@personai/agent-ui-composer-core",
-  "version": "1.0.0-preview.49",
+  "version": "1.0.0-preview.50",
   "type": "module",
   "files": [
     "dist",

@@ -106,6 +106,7 @@ export class AssistantMessageStream {
       if (state.message.content.trim()) lastByRun.set(state.wireRunId, state);
     }
     const aggregateIndexes = new Set<number>();
+    const transferredArtifacts = new Map<string, ChatMessage["artifacts"]>();
     for (const [runId, ids] of this.finalMessageIdsByRun) {
       if (!ids.every(id => this.messages.has(id))) continue;
       let index = -1;
@@ -114,7 +115,14 @@ export class AssistantMessageStream {
         if (message.runId === runId && message.role === "ASSISTANT" && !message.history && !message.a2ui
           && !this.messages.has(message.messageId)) { index = candidate; break; }
       }
-      if (index >= 0) aggregateIndexes.add(index);
+      if (index >= 0) {
+        aggregateIndexes.add(index);
+        const targetId = ids.at(-1);
+        const artifacts = incoming[index]?.artifacts;
+        if (targetId && parseArtifacts(artifacts)) {
+          transferredArtifacts.set(targetId, artifacts);
+        }
+      }
     }
     const acknowledged = incoming.filter((_, index) => !aggregateIndexes.has(index)).map(message => {
       if (message.role !== "ASSISTANT" || this.messages.has(message.messageId)) return message;
@@ -125,6 +133,12 @@ export class AssistantMessageStream {
         runId: last.message.runId, createdAt: last.message.createdAt };
     });
     return mergeChatMessagesChronologically(current, acknowledged, removed)
+      .map(message => {
+        const transferred = transferredArtifacts.get(message.messageId);
+        return transferred && !parseArtifacts(message.artifacts)
+          ? { ...message, artifacts: transferred }
+          : message;
+      })
       .filter(message => !this.messages.has(message.messageId) || Boolean(message.content.trim()) || Boolean(message.a2ui) || parseArtifacts(message.artifacts) !== null);
   }
 }

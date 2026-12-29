@@ -86,6 +86,53 @@ export function historyMessages(page: SessionHistory, labels?: ChatUserInputLabe
     if (!previous || previous.phase !== "final_answer" || message.phase === "final_answer") usageOwner.set(message.stepId, message);
   }
   const runs = new Map(page.runs.map((r) => [r.id, r]));
+  // Artifacts are recorded once per run. Attach each run's projection to a
+  // single owning assistant message so multi-step runs never repeat the list.
+  const artifactOwner = new Map<string, string>();
+  if (page.artifactsByRun) {
+    const messagesByRun = new Map<string, HistoryMessage[]>();
+    for (const message of page.records.messages) {
+      if (message.role !== "Assistant" || !page.artifactsByRun[message.runId]) continue;
+      const group = messagesByRun.get(message.runId) ?? [];
+      group.push(message);
+      messagesByRun.set(message.runId, group);
+    }
+    const isArtifactTool = (tool: HistoryToolInvocation) =>
+      tool.toolId === "artifacts.present" || tool.toolName === "artifacts_present";
+    for (const [runId, rawCandidates] of messagesByRun) {
+      const candidates = [...rawCandidates].sort((left, right) => (
+        left.createdAtMs - right.createdAtMs
+        || (left.outputIndex ?? 0) - (right.outputIndex ?? 0)
+      ));
+      const runError = runs.get(runId)?.error;
+      const isDiagnostic = (message: HistoryMessage) =>
+        Boolean(runError && historyText(message.content) === runError);
+      const hasText = (message: HistoryMessage) =>
+        !isDiagnostic(message) && Boolean(historyText(message.content).trim());
+      const artifactToolMessageIds = new Set(
+        page.records.toolInvocations
+          .filter((tool) => tool.runId === runId && isArtifactTool(tool))
+          .map((tool) => tool.messageId),
+      );
+      const lastArtifactToolIndex = candidates.reduce(
+        (latest, message, index) => (artifactToolMessageIds.has(message.id) ? index : latest),
+        -1,
+      );
+      const tail = lastArtifactToolIndex >= 0 ? candidates.slice(lastArtifactToolIndex) : candidates;
+      const pick = (pool: HistoryMessage[]) => (
+        [...pool].reverse().find((message) => message.phase === "final_answer" && hasText(message))
+        ?? [...pool].reverse().find((message) => message.phase === "final_answer" && !isDiagnostic(message))
+        ?? [...pool].reverse().find((message) => message.phase == null && hasText(message))
+        ?? [...pool].reverse().find(hasText)
+      );
+      const owner = pick(tail)
+        ?? [...tail].reverse().find((message) => !isDiagnostic(message))
+        ?? pick(candidates)
+        ?? [...candidates].reverse().find((message) => !isDiagnostic(message))
+        ?? candidates.at(-1);
+      if (owner) artifactOwner.set(runId, owner.id);
+    }
+  }
   const tools = new Map<string, HistoryToolInvocation[]>();
   page.records.toolInvocations.filter(t => !t.batch).forEach((t) => { const group = tools.get(t.messageId) ?? []; group.push(t); tools.set(t.messageId, group); });
   const interactionTools = new Map(page.records.interactions.map(i => [i.id,
@@ -130,7 +177,7 @@ export function historyMessages(page: SessionHistory, labels?: ChatUserInputLabe
       content: isRunDiagnostic ? "" : text, inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens,
       totalTokens: usage ? usage.inputTokens + usage.outputTokens : null,
       createdAt: new Date(message.createdAtMs).toISOString(),
-      ...(message.role === "Assistant" && page.artifactsByRun?.[message.runId]
+      ...(message.role === "Assistant" && artifactOwner.get(message.runId) === message.id && page.artifactsByRun?.[message.runId]
         ? { artifacts: page.artifactsByRun[message.runId] } : {}),
       history: { message, step, tools: tools.get(message.id) ?? [], run: runs.get(message.runId) ?? null, interactions: interactionsByMessage.get(message.id) ?? [],
         interactionToolIds: Object.fromEntries((interactionsByMessage.get(message.id) ?? []).flatMap(i => {

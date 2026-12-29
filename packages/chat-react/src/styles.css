@@ -1059,8 +1059,14 @@
   margin: 4px 0 0;
   padding: 0 0 0 28px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
+  min-width: 0;
   list-style: none;
+}
+
+.ef-chat__rail-entry-list > li {
+  min-width: 0;
 }
 
 .ef-chat__tool-row--standalone {
@@ -1100,6 +1106,7 @@
 
 .ef-chat__tool-toggle-main {
   display: inline-flex;
+  flex: 1;
   min-width: 0;
   align-items: flex-start;
   gap: 8px;
@@ -1167,6 +1174,7 @@
 }
 
 .ef-chat__tool-toggle-text {
+  flex: 1;
   min-width: 0;
 }
 
@@ -1232,6 +1240,7 @@
 
 .ef-chat__tool-sections {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -1246,6 +1255,7 @@
 
 .ef-chat__tool-operations {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -1283,6 +1293,7 @@
 
 .ef-chat__tool-operation-fields {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin: 0;
 }
@@ -1745,6 +1756,8 @@
 .ef-chat__rail-entry-main,
 .ef-chat__rail-entry-summary,
 .ef-chat__tool,
+.ef-chat__tool-row,
+.ef-chat__tool-toggle,
 .ef-chat__tool-toggle-main,
 .ef-chat__tool-toggle-text,
 .ef-chat__reasoning-inline .markdown-body {
