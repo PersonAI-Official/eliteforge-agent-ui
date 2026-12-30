@@ -358,6 +358,35 @@ export function MessageBubble({
             }}
           >
             <Markdown content={body} theme={theme} />
+            {!user && !isSystemNotice && message.interruptedBySteer ? (
+              <View
+                accessibilityLiveRegion="polite"
+                style={{
+                  alignItems: "center",
+                  flexDirection: "row",
+                  gap: 6,
+                  marginTop: 8,
+                }}
+              >
+                <View
+                  style={{
+                    backgroundColor: theme.borderColor,
+                    borderRadius: 3,
+                    height: 6,
+                    width: 6,
+                  }}
+                />
+                <Text
+                  accessibilityRole="text"
+                  style={[
+                    chatMetaTextStyle(theme),
+                    { color: theme.mutedTextColor, flexShrink: 1 },
+                  ]}
+                >
+                  {locale?.toLowerCase().startsWith("zh") ? "已根据插话转向" : "Redirected by your steering message"}
+                </Text>
+              </View>
+            ) : null}
           </View>
         )
       ) : null}

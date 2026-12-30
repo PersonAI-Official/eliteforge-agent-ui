@@ -2,8 +2,11 @@ import { resolveComposerLabels, resolveRuntimeMessage } from "@personai/agent-ui
 import type { ComposerReactProps } from "@personai/agent-ui-composer-react";
 import type { ChatGoalIndicatorProps } from "./ChatGoalIndicator";
 import {
+  acknowledgeSteerBoundary,
   appendSteerBoundaryEvent,
-  isSteerBoundaryEvent,
+  confirmSteerBoundaryEvents,
+  rollbackSteerBoundary,
+  steerBoundaryTargets,
   type SteerBoundaryTracker,
 } from "./steerTimelineBoundary";
 import { contextCompactionInProgress, historyCompactionEvents } from "@personai/agent-ui-chat-core";
@@ -1866,6 +1869,7 @@ export function ChatRuntimeWindow({
       steerBoundaryRef.current = {
         fromMessageId: previousUser!.messageId,
         toMessageId: optimisticMessageId,
+        previousToMessageId: null,
         nativeRunId,
         runId: expectedRunId,
         at: optimisticAt,
@@ -1876,15 +1880,21 @@ export function ChatRuntimeWindow({
     }
     const removeOptimisticSteer = () => {
       if (activeSessionCodeRef.current !== activeSession.sessionId) return;
-      if (steerBoundaryRef.current?.fromMessageId === previousUser?.messageId
-        && steerBoundaryRef.current?.toMessageId === optimisticMessageId) {
-        steerBoundaryRef.current = null;
-      }
+      const boundary = steerBoundaryRef.current;
+      steerBoundaryRef.current = rollbackSteerBoundary(
+        [],
+        boundary,
+        previousUser?.messageId,
+        optimisticMessageId,
+      ).boundary;
       setMessages((current) => current.filter((message) => message.messageId !== optimisticMessageId));
       if (optimisticBoundaryEvents.length) {
-        setLiveAguiEvents((current) => current.filter((event) => !(
-          isSteerBoundaryEvent(event, previousUser?.messageId, optimisticMessageId)
-        )));
+        setLiveAguiEvents((current) => rollbackSteerBoundary(
+          current,
+          boundary,
+          previousUser?.messageId,
+          optimisticMessageId,
+        ).events);
       }
     };
 
@@ -1905,25 +1915,30 @@ export function ChatRuntimeWindow({
           [result.message],
         ));
         if (optimisticBoundaryEvents.length && previousUser) {
-          const boundaryAt = steerBoundaryRef.current?.at ?? optimisticAt;
-          const confirmedBoundaryEvents = createSteerWorkSegmentEvents({
-            at: boundaryAt,
-            fromMessageId: previousUser.messageId,
-            nativeRunId,
-            runId: expectedRunId,
-            threadId: activeSession.sessionId,
-            toMessageId: result.message.messageId,
-          });
-          setLiveAguiEvents((current) => [
-            ...current.filter((event) => !(
-              isSteerBoundaryEvent(event, previousUser.messageId, optimisticMessageId)
-            )),
-            ...confirmedBoundaryEvents,
-          ]);
-          if (steerBoundaryRef.current?.fromMessageId === previousUser.messageId
-            && steerBoundaryRef.current?.toMessageId === optimisticMessageId) {
-            steerBoundaryRef.current.toMessageId = result.message.messageId;
-          }
+          const currentBoundary = steerBoundaryRef.current;
+          const boundary = currentBoundary
+            && currentBoundary.fromMessageId === previousUser.messageId
+            && steerBoundaryTargets(currentBoundary).includes(optimisticMessageId)
+            ? acknowledgeSteerBoundary(currentBoundary, result.message.messageId)
+            : {
+                fromMessageId: previousUser.messageId,
+                toMessageId: result.message.messageId,
+                previousToMessageId: optimisticMessageId,
+                nativeRunId,
+                runId: expectedRunId,
+                at: optimisticAt,
+                lastClosingAt: null,
+                frozen: false,
+              };
+          // Update the tracker before queueing the replacement updater: queued
+          // match/advance updaters must see both ids (P1-4).
+          steerBoundaryRef.current = boundary;
+          setLiveAguiEvents((current) => confirmSteerBoundaryEvents(
+            current,
+            boundary,
+            activeSession.sessionId,
+            optimisticAt,
+          ));
         }
       }
       // A resolved ACK means the backend accepted and persisted the steer.

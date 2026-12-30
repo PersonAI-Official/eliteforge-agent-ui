@@ -180,6 +180,7 @@ function handleArtifactPreview(item: ChatArtifactItem) {
     :data-message-id="props.message.messageId"
     data-theme-anchor="chat-message" :data-theme-part="isSystemNotice ? 'chat-message-system' : isUser ? 'chat-message-user' : 'chat-message-assistant'"
     :data-streaming="isStreaming ? 'true' : undefined"
+    :data-steer-interrupted="!isUser && !isSystemNotice && message.interruptedBySteer ? 'true' : undefined"
     @click="handleUserMessageClick"
   >
     <div v-if="!processMessage && !hideMessageIdentity" class="ef-chat__message-header">
@@ -206,6 +207,9 @@ function handleArtifactPreview(item: ChatArtifactItem) {
       :streaming="isStreaming"
       :empty-message="message.a2ui || artifacts ? '' : props.emptyAssistantMessage"
     />
+    <div v-if="!isUser && !isSystemNotice && message.interruptedBySteer" class="ef-chat__steer-note" role="status">
+      {{ locale?.toLowerCase().startsWith('zh') ? '已根据插话转向' : 'Redirected by your steering message' }}
+    </div>
     <div v-if="missingCitations.length" class="ef-chat__reply-annotations">
       <span
         v-for="annotation in missingCitations"

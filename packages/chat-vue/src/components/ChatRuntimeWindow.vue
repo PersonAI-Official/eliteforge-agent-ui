@@ -168,12 +168,24 @@ function receiveAssistantMessage(stream: AssistantMessageStream, event: ChatAgui
   if (fallbackId) messages.value = messages.value.filter(item => item.messageId !== fallbackId);
   if (ended && !message.content.trim()) messages.value = messages.value.filter(item => item.messageId !== message.messageId);
   else if (!messages.value.some(item => item.messageId === message.messageId)) messages.value.push({ ...message, content: "" });
-  else messages.value = messages.value.map(item => item.messageId === message.messageId ? { ...item, phase: message.phase } : item);
+  else messages.value = messages.value.map(item => item.messageId === message.messageId
+    ? { ...item, phase: message.phase, ...(message.interruptedBySteer ? { interruptedBySteer: true } : {}) }
+    : item);
   streamingAssistantMessageCode.value = stream.activeMessageId;
   if (delta) {
     liveAguiPending.value = false;
     assistantReplyQueue.enqueue(message.messageId, delta, props.agentReplyEffect ?? "off");
   }
+}
+
+function preserveSteerInterrupted(previous: readonly ChatMessage[], next: readonly ChatMessage[]) {
+  const interrupted = new Set(previous.filter(message => message.interruptedBySteer).map(message => message.messageId));
+  if (!interrupted.size) return [...next];
+  return next.map(message => (
+    interrupted.has(message.messageId) && !message.interruptedBySteer
+      ? { ...message, interruptedBySteer: true }
+      : message
+  ));
 }
 
 onBeforeUnmount(() => assistantReplyQueue.dispose());
@@ -698,7 +710,7 @@ watch(
       : queriedActiveRunResult;
     if (!active || abortController.signal.aborted) return;
     if (dataResult.kind === "success") {
-      if (!sending.value) { messages.value = dataResult.nextMessages; acceptHistory(dataResult.nextHistory); }
+      if (!sending.value) { messages.value = preserveSteerInterrupted(messages.value, dataResult.nextMessages); acceptHistory(dataResult.nextHistory); }
       aguiEvents.value = dataResult.nextAguiEvents;
       protocolEvents.value = dataResult.nextProtocolEvents;
       userInputRequests.value = dataResult.nextUserInputRequests;
@@ -752,14 +764,17 @@ async function loadOlderHistory() {
   try {
     const page = await activeAdapter.value.loadHistory(sessionId, { limit: 20, cursor: historyCursor.value });
     if (activeSessionCodeRef.value !== sessionId || readEpoch !== historyMutationEpoch) return;
-    messages.value = mergeChatMessagesChronologically(historyMessages(page, props.config.userInputLabels), messages.value);
+    messages.value = preserveSteerInterrupted(messages.value, mergeChatMessagesChronologically(
+      preserveSteerInterrupted(messages.value, historyMessages(page, props.config.userInputLabels)),
+      messages.value,
+    ));
     protocolEvents.value = mergeTranscriptAguiEvents(historyCompactionEvents(page), protocolEvents.value) as ChatAguiStreamEvent[];
     historyCursor.value = page.nextCursor;
   } catch (error) {
     if ((error as { status?: number })?.status === 409 && activeSessionCodeRef.value === sessionId && readEpoch === historyMutationEpoch) {
       try {
         const page = await activeAdapter.value.loadHistory(sessionId, { limit: 20, cursor: null });
-        if (activeSessionCodeRef.value === sessionId && readEpoch === historyMutationEpoch) { messages.value = historyMessages(page, props.config.userInputLabels); protocolEvents.value = historyCompactionEvents(page); acceptHistory(page); }
+        if (activeSessionCodeRef.value === sessionId && readEpoch === historyMutationEpoch) { messages.value = preserveSteerInterrupted(messages.value, historyMessages(page, props.config.userInputLabels)); protocolEvents.value = historyCompactionEvents(page); acceptHistory(page); }
       } catch (reloadError) { reportError(reloadError instanceof Error ? reloadError.message : runtimeText("Chat data could not be loaded"), runtimeText("Chat load failed")); }
     } else reportError(error instanceof Error ? error.message : runtimeText("Chat data could not be loaded"), runtimeText("Chat load failed"));
   }
@@ -830,7 +845,7 @@ watch(
       if (activeSessionCodeRef.value === sessionId && readEpoch === historyMutationEpoch) {
         let protocolSnapshot = protocolEvents.value;
         if (dataResult.kind === "success") {
-          if (!sending.value) { messages.value = dataResult.nextMessages; acceptHistory(dataResult.nextHistory); }
+          if (!sending.value) { messages.value = preserveSteerInterrupted(messages.value, dataResult.nextMessages); acceptHistory(dataResult.nextHistory); }
           aguiEvents.value = dataResult.nextAguiEvents;
           protocolEvents.value = dataResult.nextProtocolEvents;
           userInputRequests.value = dataResult.nextUserInputRequests;
@@ -1164,7 +1179,7 @@ async function runMessage(
         activeRunStatusPending.value = false;
         session.value = result.session;
         if (nextMessages) {
-          messages.value = nextMessages;
+          messages.value = preserveSteerInterrupted(messages.value, nextMessages);
         } else {
           messages.value = textStream.settle(
             messages.value,
@@ -1485,7 +1500,7 @@ const handleA2uiAction: ChatA2uiActionHandler = (message, metadata, context) => 
     messages.value = textStream.settle(messages.value, result.messages, [], result.run); session.value = result.session;
     userInputRequest.value = result.userInputRequest?.status === "Pending" ? result.userInputRequest : null;
     props.onA2UIAction?.(message, metadata, context);
-    const [nextMessages, nextAudits, nextProtocol, nextRequests, nextHistory] = await readPresentation(current.sessionId); if (session.value?.sessionId !== current.sessionId || activeObserverRef.value !== observer) return; messages.value = nextMessages; aguiEvents.value=nextAudits; protocolEvents.value=nextProtocol; userInputRequests.value=nextRequests; userInputRequest.value=nextRequests.find(r=>r.status === "Pending") ?? null; acceptHistory(nextHistory); await reloadA2ui();
+    const [nextMessages, nextAudits, nextProtocol, nextRequests, nextHistory] = await readPresentation(current.sessionId); if (session.value?.sessionId !== current.sessionId || activeObserverRef.value !== observer) return; messages.value = preserveSteerInterrupted(messages.value, nextMessages); aguiEvents.value=nextAudits; protocolEvents.value=nextProtocol; userInputRequests.value=nextRequests; userInputRequest.value=nextRequests.find(r=>r.status === "Pending") ?? null; acceptHistory(nextHistory); await reloadA2ui();
   }).catch(e => props.onError?.(String(e), runtimeText("A2UI action failed"))).finally(() => { if(activeObserverRef.value === observer) {assistantReplyQueue.flush(); streamingAssistantMessageCode.value = null; activeObserverRef.value = null; sending.value = false; activeRunCode.value = "";} });
 };
 async function handleArtifactAction(message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) {
@@ -1619,7 +1634,7 @@ async function handleAnswerUserInput(answers: ChatUserInputAnswer[]) {
     assistantReplyQueue.flush();
     acceptHistory(durableHistory);
     messages.value = nextMessages
-      ? nextMessages
+      ? preserveSteerInterrupted(messages.value, nextMessages)
       : textStream!.settle(messages.value, result.messages, [], result.run);
     const nextUserInputRequests = !adapter.loadHistory && adapter.loadUserInputRequests
       ? await adapter.loadUserInputRequests(activeSession.sessionId).catch(() => null)
@@ -1876,7 +1891,7 @@ async function handleDeleteTurn(message: ChatMessage) {
     historySnapshot.value = null; historyCursor.value = null;
     const page = await adapter.loadHistory(sessionId, { limit: 20, cursor: null });
     if (activeSessionCodeRef.value !== sessionId) return;
-    messages.value = historyMessages(page, props.config.userInputLabels); acceptHistory(page);
+    messages.value = preserveSteerInterrupted(messages.value, historyMessages(page, props.config.userInputLabels)); acceptHistory(page);
     protocolEvents.value = historyCompactionEvents(page);
     await reloadA2ui();
   } catch (error) {
@@ -1884,7 +1899,7 @@ async function handleDeleteTurn(message: ChatMessage) {
       reportError(error instanceof Error ? error.message : String(error), runtimeText("Chat delete failed"));
       try {
         const page = await adapter.loadHistory(sessionId, { limit: 20, cursor: null });
-        if (activeSessionCodeRef.value === sessionId) { messages.value = historyMessages(page, props.config.userInputLabels); acceptHistory(page); }
+        if (activeSessionCodeRef.value === sessionId) { messages.value = preserveSteerInterrupted(messages.value, historyMessages(page, props.config.userInputLabels)); acceptHistory(page); }
       } catch { /* Original mutation/read failure is already reported. */ }
     }
   } finally { ++historyMutationEpoch; deletingTurn.value = false; }
