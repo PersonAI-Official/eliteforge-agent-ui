@@ -60,7 +60,16 @@ const actorName = computed(() =>
 const artifacts = computed(() => parseArtifacts(props.message.artifacts));
 const asyncNotice = computed(() => parseAsyncTaskNotice(props.message, props.locale));
 const asyncNoticeExpanded = ref(false);
+const userMessageExpanded = ref(false);
 const slots = useSlots();
+
+function handleUserMessageClick(event: MouseEvent) {
+  if (!isUser.value || props.message.interactionResponse) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("button, a, input, textarea, select, [role='button']")) return;
+  if (window.getSelection()?.toString()) return;
+  userMessageExpanded.value = !userMessageExpanded.value;
+}
 
 function hasRenderableVNodes(nodes: VNode[] | undefined): nodes is VNode[] {
   if (!nodes?.length) return false;
@@ -167,10 +176,11 @@ function handleArtifactPreview(item: ChatArtifactItem) {
   <InteractionReceipt v-else-if="isUser && message.interactionResponse" :message="message" :actor-name="actorName" :hide-message-identity="hideMessageIdentity" />
   <div v-else :class="cx('ef-chat__message-entry', isUser && 'ef-chat__message-entry--user', processMessage && 'ef-chat__message-entry--process')">
   <article
-    :class="cx('ef-chat__message', isUser && 'ef-chat__message--user', isSystemNotice && 'ef-chat__message--system', processMessage && 'ef-chat__message--process')"
+    :class="cx('ef-chat__message', isUser && 'ef-chat__message--user', isUser && !message.interactionResponse && (userMessageExpanded ? 'ef-chat__message--expanded' : 'ef-chat__message--collapsed'), isSystemNotice && 'ef-chat__message--system', processMessage && 'ef-chat__message--process')"
     :data-message-id="props.message.messageId"
     data-theme-anchor="chat-message" :data-theme-part="isSystemNotice ? 'chat-message-system' : isUser ? 'chat-message-user' : 'chat-message-assistant'"
     :data-streaming="isStreaming ? 'true' : undefined"
+    @click="handleUserMessageClick"
   >
     <div v-if="!processMessage && !hideMessageIdentity" class="ef-chat__message-header">
       <div class="ef-chat__message-actor">

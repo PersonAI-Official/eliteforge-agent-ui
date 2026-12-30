@@ -651,6 +651,7 @@ function ChatBubble({
 }) {
   const isSystemNotice = message.provenance?.sender.kind.toUpperCase() === "SYSTEM";
   const isUser = message.role === "USER" && !isSystemNotice;
+  const [userMessageExpanded, setUserMessageExpanded] = useState(false);
   const turnAnnotations = useContext(AnnotationContext);
   const annotationLabels = useContext(AnnotationLabelsContext);
   const missingCitations = isUser || !showAnnotationCitations ? [] : turnAnnotations.filter(annotation => !message.content.includes(`#chat-annotation-${annotation.id}`));
@@ -679,11 +680,17 @@ function ChatBubble({
       )}
     >
       <article
-        className={cx("ef-chat__message", isUser && "ef-chat__message--user", isSystemNotice && "ef-chat__message--system", processMessage && "ef-chat__message--process")}
+        className={cx("ef-chat__message", isUser && "ef-chat__message--user", isUser && !message.interactionResponse && (userMessageExpanded ? "ef-chat__message--expanded" : "ef-chat__message--collapsed"), isSystemNotice && "ef-chat__message--system", processMessage && "ef-chat__message--process")}
         data-message-id={message.messageId}
         data-theme-anchor="chat-message"
         data-theme-part={isSystemNotice ? "chat-message-system" : isUser ? "chat-message-user" : "chat-message-assistant"}
         data-streaming={isStreaming ? "true" : undefined}
+        onClick={isUser && !message.interactionResponse ? (event) => {
+          const target = event.target as HTMLElement | null;
+          if (target?.closest("button, a, input, textarea, select, [role='button']")) return;
+          if (window.getSelection()?.toString()) return;
+          setUserMessageExpanded((expanded) => !expanded);
+        } : undefined}
       >
         {!processMessage && !hideMessageIdentity ? <div className="ef-chat__message-header">
           <div className="ef-chat__message-actor">

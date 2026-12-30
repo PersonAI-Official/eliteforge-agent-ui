@@ -345,6 +345,30 @@
   background: var(--agent-ui-chat-surface-strong);
 }
 
+.ef-chat__message--user.ef-chat__message--collapsed {
+  position: relative;
+  max-height: 140px;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.ef-chat__message--user.ef-chat__message--collapsed::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 48px;
+  background: linear-gradient(to bottom, transparent, var(--agent-ui-chat-surface-strong) 88%);
+  pointer-events: none;
+}
+
+.ef-chat__message--user.ef-chat__message--expanded {
+  max-height: none;
+  overflow: visible;
+  cursor: pointer;
+}
+
 .ef-chat__message--process {
   border-radius: 0;
   background: transparent;

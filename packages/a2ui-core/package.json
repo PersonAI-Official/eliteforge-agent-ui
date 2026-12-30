@@ -1,6 +1,6 @@
 {
   "name": "@personai/agent-ui-a2ui-core",
-  "version": "1.0.0-preview.50",
+  "version": "1.0.0-preview.51",
   "type": "module",
   "files": [
     "dist",

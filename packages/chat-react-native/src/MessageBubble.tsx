@@ -217,6 +217,7 @@ export function MessageBubble({
   renderMessageActions,
 }: MessageBubbleProps): ReactNode {
   const theme = resolveChatTheme(themeOverride);
+  const [userMessageExpanded, setUserMessageExpanded] = useState(false);
   const asyncNotice = useMemo(
     () => parseAsyncTaskNotice(message, locale),
     [message, locale],
@@ -275,32 +276,46 @@ export function MessageBubble({
         </Text>
       ) : null}
       {body ? (
-        <View
-          style={{
-            backgroundColor: user
-              ? theme.userBubbleColor
-              : isSystemNotice
-                ? theme.surfaceColor
-                : theme.assistantBubbleColor,
-            borderColor: isSystemNotice ? theme.borderColor : undefined,
-            borderRadius: theme.borderRadius,
-            borderWidth: isSystemNotice ? 1 : 0,
-            maxWidth: "92%",
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-          }}
-        >
-          {user ? (
+        user ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: userMessageExpanded }}
+            onPress={() => setUserMessageExpanded((expanded) => !expanded)}
+            style={{
+              backgroundColor: theme.userBubbleColor,
+              borderRadius: theme.borderRadius,
+              maxHeight: userMessageExpanded ? undefined : 140,
+              maxWidth: "92%",
+              overflow: userMessageExpanded ? "visible" : "hidden",
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+            }}
+          >
             <Text
+              numberOfLines={userMessageExpanded ? undefined : 4}
               selectable
               style={[chatTextStyle(theme), { color: theme.userBubbleTextColor }]}
             >
               {body}
             </Text>
-          ) : (
+          </Pressable>
+        ) : (
+          <View
+            style={{
+              backgroundColor: isSystemNotice
+                ? theme.surfaceColor
+                : theme.assistantBubbleColor,
+              borderColor: isSystemNotice ? theme.borderColor : undefined,
+              borderRadius: theme.borderRadius,
+              borderWidth: isSystemNotice ? 1 : 0,
+              maxWidth: "92%",
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+            }}
+          >
             <Markdown content={body} theme={theme} />
-          )}
-        </View>
+          </View>
+        )
       ) : null}
       {!user && missingCitations.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
