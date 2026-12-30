@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import {
   chatAnnotationTooltip,
   defaultChatAnnotationLabels,
@@ -238,6 +238,17 @@ export function MessageBubble({
     rawBody || user || message.a2ui || artifacts || !emptyAssistantMessage
       ? rawBody
       : emptyAssistantMessage;
+  const imageAttachments = (message.attachments ?? []).filter(
+    (attachment) =>
+      attachment.kind === "image" &&
+      typeof attachment.imageUrl === "string" &&
+      /^(data|file|content|https?):/i.test(attachment.imageUrl.trim()),
+  );
+  const nonImageLabels = (message.attachments ?? [])
+    .filter((attachment) => !imageAttachments.includes(attachment))
+    .map((attachment) => attachment.fileName || attachment.title || attachment.id)
+    .filter(Boolean)
+    .join(", ");
   const attachments = attachmentLabels(message);
   if (user && message.interactionResponse) {
     return (
@@ -275,6 +286,37 @@ export function MessageBubble({
           {formatAnnotationCount(turnAnnotations.length)}
         </Text>
       ) : null}
+      {user && imageAttachments.length ? (
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: 6,
+            justifyContent: "flex-end",
+            marginBottom: body ? 6 : 0,
+            maxWidth: "92%",
+          }}
+        >
+          {imageAttachments.map((attachment) => (
+            <Image
+              key={attachment.id}
+              accessibilityLabel={
+                attachment.fileName || attachment.title || attachment.id
+              }
+              resizeMode="cover"
+              source={{ uri: attachment.imageUrl! }}
+              style={{
+                backgroundColor: theme.surfaceColor,
+                borderColor: theme.borderColor,
+                borderRadius: Math.max(8, theme.borderRadius - 4),
+                borderWidth: 1,
+                height: 120,
+                width: 120,
+              }}
+            />
+          ))}
+        </View>
+      ) : null}
       {body ? (
         user ? (
           <Pressable
@@ -284,11 +326,13 @@ export function MessageBubble({
             style={{
               backgroundColor: theme.userBubbleColor,
               borderRadius: theme.borderRadius,
+              height: userMessageExpanded ? undefined : 140,
               maxHeight: userMessageExpanded ? undefined : 140,
-              maxWidth: "92%",
+              maxWidth: 420,
               overflow: userMessageExpanded ? "visible" : "hidden",
               paddingHorizontal: 12,
               paddingVertical: 8,
+              width: "85%",
             }}
           >
             <Text
@@ -330,7 +374,13 @@ export function MessageBubble({
           ))}
         </View>
       ) : null}
-      {attachments ? (
+      {user ? (
+        nonImageLabels ? (
+          <Text style={[chatMetaTextStyle(theme), { marginTop: 2 }]}>
+            {nonImageLabels}
+          </Text>
+        ) : null
+      ) : attachments ? (
         <Text style={[chatMetaTextStyle(theme), { marginTop: 2 }]}>{attachments}</Text>
       ) : null}
       {message.a2ui ? (

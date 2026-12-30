@@ -549,11 +549,15 @@
 
 .ef-chat__message--user {
   align-self: flex-end;
+  width: min(420px, 100%);
+  max-width: 100%;
+  box-sizing: border-box;
   background: var(--agent-ui-chat-surface-strong);
 }
 
 .ef-chat__message--user.ef-chat__message--collapsed {
   position: relative;
+  height: 140px;
   max-height: 140px;
   overflow: hidden;
   cursor: pointer;
@@ -565,12 +569,13 @@
   right: 0;
   bottom: 0;
   left: 0;
-  height: 48px;
+  height: 36px;
   background: linear-gradient(to bottom, transparent, var(--agent-ui-chat-surface-strong) 88%);
   pointer-events: none;
 }
 
 .ef-chat__message--user.ef-chat__message--expanded {
+  height: auto;
   max-height: none;
   overflow: visible;
   cursor: pointer;
