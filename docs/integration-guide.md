@@ -43,22 +43,22 @@ Terminal 组件
 @personai:registry=https://registry.npmjs.org/
 ```
 
-按需安装并固定同一版本。以下以当前仓库版本 `1.0.0-preview.49` 为例；升级时同时更新所有使用的 Agent UI 包和锁文件。React 聊天示例：
+按需安装并固定同一版本。以下以当前仓库版本 `1.0.0-preview.55` 为例；升级时同时更新所有使用的 Agent UI 包和锁文件。React 聊天示例：
 
 ```sh
-npm install --save-exact @personai/agent-ui-chat-react@1.0.0-preview.49 @personai/agent-ui-chat-core@1.0.0-preview.49 @personai/agent-ui-chat-theme@1.0.0-preview.49
+npm install --save-exact @personai/agent-ui-chat-react@1.0.0-preview.55 @personai/agent-ui-chat-core@1.0.0-preview.55 @personai/agent-ui-chat-theme@1.0.0-preview.55
 ```
 
 Vue 聊天示例：
 
 ```sh
-npm install --save-exact @personai/agent-ui-chat-vue@1.0.0-preview.49 @personai/agent-ui-chat-core@1.0.0-preview.49 @personai/agent-ui-chat-theme@1.0.0-preview.49
+npm install --save-exact @personai/agent-ui-chat-vue@1.0.0-preview.55 @personai/agent-ui-chat-core@1.0.0-preview.55 @personai/agent-ui-chat-theme@1.0.0-preview.55
 ```
 
 终端示例：
 
 ```sh
-npm install --save-exact @personai/agent-ui-terminal@1.0.0-preview.49
+npm install --save-exact @personai/agent-ui-terminal@1.0.0-preview.55
 ```
 
 安装时还要满足对应包声明的 React、Vue 和 xterm peer dependencies。chat-theme 包含全局根色板与页面样式；已有设计系统可省略该包及其 import，改为提供公开 CSS 变量。终端安装脚本会修补 xterm 输入法行为，使用受限安装脚本策略时应核查并允许该包所需脚本。
@@ -186,6 +186,8 @@ export const adapter: ChatAdapter = {
 - `supportsSteer: true` 时提供 `steerMessage(...)`。
 - 要启用附件上传或下载，实现 `uploadAttachment` 或 `downloadAttachment`。要启用用户输入请求，设置 `supportsUserInputRequests: true`，并实现 `loadUserInputRequests` 和 `answerUserInputRequestStream`。
 - 要展示消息交付文件，实现 `artifactAction` 和 `artifactContentUrl`，并按需声明 `supportsArtifacts: true`；详见下一节。
+
+运行中插话（steer）以 React `ChatRuntimeWindow` 为行为基线：点击 steer 立即插入乐观 USER 消息；`CLIENT_WORK_SEGMENT_*` 边界从点击时间开始、跟随被中断 attempt 的收尾帧并在下一 attempt 首帧冻结；ACK 以持久化消息替换乐观消息，同时保留 `previousToMessageId` 并重写边界；失败或中止回滚边界与乐观消息。Vue `ChatRuntimeWindow` 已对齐这一语义；共享的 `SteerBoundaryTracker` 与 `steerBoundaryTargets`、`isSteerBoundaryEvent`、`matchesSteerBoundaryEvent`、`acknowledgeSteerBoundary`、`confirmSteerBoundaryEvents`、`rollbackSteerBoundary`、`appendSteerBoundaryEvent` 由 `@personai/agent-ui-chat-core`（含 `/headless`）导出。React Native 不内建聊天运行时，宿主通过 `chat-react-native` 导出的 headless hook `useSteerTimelineBoundary`（begin / advance / confirm / rollback / clear）维护同一套边界，详见 [React Native 聊天与 A2UI](react-native.md) 与 `packages/chat-vue/README.md`、`packages/chat-react-native/README.md`；中断片段的 `ChatMessage.interruptedBySteer` 提示与历史保留语义三端一致。
 
 把 adapter 传给聊天组件：
 

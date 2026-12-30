@@ -23,6 +23,7 @@ export * from "./interactionMessages";
 export * from "./history";
 export * from "./historyWork";
 export * from "./workTimeline";
+export * from "./steerTimelineBoundary";
 export * from "./toolResults";
 export * from "./toolOperationDetails";
 export * from "./asyncTaskNotice";

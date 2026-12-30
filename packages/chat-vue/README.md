@@ -6,9 +6,9 @@ Vue 3 聊天界面和运行时组件。包负责展示会话、消息、附件�
 
 ```sh
 npm install --save-exact \
-  @personai/agent-ui-chat-vue@1.0.0-preview.49 \
-  @personai/agent-ui-chat-core@1.0.0-preview.49 \
-  @personai/agent-ui-chat-theme@1.0.0-preview.49
+  @personai/agent-ui-chat-vue@1.0.0-preview.55 \
+  @personai/agent-ui-chat-core@1.0.0-preview.55 \
+  @personai/agent-ui-chat-theme@1.0.0-preview.55
 ```
 
 应用入口引入主题和组件样式：
@@ -42,6 +42,19 @@ const adapter = createMockChatAdapter();
 宿主实现 `ChatAdapter`，把会话、消息和流事件映射为 `@personai/agent-ui-chat-core` 的通用类型。至少需要提供 `createSession`、`deleteSession`、`loadMessages`、`loadAguiEvents` 和 `streamMessage`。流式过程中通过 handlers 报告文本片段和 AG-UI 事件。
 
 只有后端确实支持时，才声明 `supportsActiveRun`、`supportsSteer`、`supportsStop` 等能力，并实现 `getActiveRun`、`steerMessage`、`stopRun`。停止后端运行需要 adapter 调用对应控制接口；断开事件流只表示停止接收事件。
+
+## 运行中插话（steer）与时间线
+
+`ChatRuntimeWindow` 的 steer 行为与 React 基线一致，`1.0.0-preview.55` 起完整提供以下语义：
+
+- 点击 steer 后立即把乐观 USER 消息并入消息列表（`currentSender` / `currentUserDisplayName` 来源、批注、附件与技能随消息保留），`steerMessage` ACK 前即可见。
+- 边界时间取 `Date.now()`、现有消息 `createdAt + 1` 与 live AG-UI 事件时间 `+ 1` 的最大值；随后跟随被中断 attempt 的收尾帧（如 `TEXT_MESSAGE_END`、`STEP_FINISHED`、`framework.steered`）推进，并在下一 attempt 的 `STEP_STARTED` / `TEXT_MESSAGE_START` 首帧冻结，避免快速到达的旧文本结束帧落入新片段。
+- ACK 成功后以持久化会话消息替换乐观消息（保留当前列表中的其它消息），同时把持久化消息 id 作为主目标并用 `previousToMessageId` 保留乐观 id，重写已追加的边界事件；后续实时事件继续推进或冻结该边界。
+- 发送失败或被停止/取消时，移除乐观消息、回滚匹配的边界事件并清除 tracker，然后按原有安全队列回退、草稿恢复与错误提示分支处理。
+- 被 steer 打断的 assistant 片段带 `ChatMessage.interruptedBySteer: true`，`ChatBubble` 显示柔和的“已根据插话转向 / Redirected by your steering message”提示；同一次运行的 live 更新与历史刷新会沿用该标记，持久化历史记录可省略。
+- `config.showAgui === false` 或 adapter 未声明 AG-UI 时只插入并替换乐观消息，不创建或推进 `CLIENT_WORK_SEGMENT_*` 边界。
+
+边界共享 helper 由 `@personai/agent-ui-chat-core`（含 `/headless`）导出；完整的跨端顺序与宿主约定见 [接入指南](../../docs/integration-guide.md) 与 `eliteforge-agent-ui-integration` skill 的 `references/host-contracts.md`。
 
 ## 交付文件
 

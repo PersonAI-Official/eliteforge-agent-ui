@@ -32,6 +32,7 @@ export * from "./interactionSummary";
 export * from "./interactionMessages";
 export * from "./historyWork";
 export * from "./workTimeline";
+export * from "./steerTimelineBoundary";
 export * from "./toolActionSummary";
 
 export * from "./messageProvenance";

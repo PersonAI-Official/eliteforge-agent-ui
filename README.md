@@ -133,6 +133,8 @@ Finished context-compaction notices can expand block details supplied through `H
 
 `1.0.0-preview.46` 起（`1.0.0-preview.48` 完善 schema/格式校验、URL 安全检查、动效接入与 RN 主题 token），`chat-core`（含 `/headless`）、`chat-react`、`chat-vue` 与 `chat-react-native` 统一提供纯展示的 `McpElicitationCard` 与 `McpStepUpAuthCard` 交互卡片，详见 `docs/integration-guide.md`。
 
+`1.0.0-preview.55` 起，`chat-core`（根入口与 `/headless`）导出平台无关的 `steerTimelineBoundary`，包含 `SteerBoundaryTracker` 及 `steerBoundaryTargets`、`isSteerBoundaryEvent`、`matchesSteerBoundaryEvent`、`acknowledgeSteerBoundary`、`confirmSteerBoundaryEvents`、`rollbackSteerBoundary`、`appendSteerBoundaryEvent`。Vue `ChatRuntimeWindow` 对齐 React 的运行中插话语义：点击 steer 立即插入乐观 USER 消息；`CLIENT_WORK_SEGMENT_*` 边界从点击时间开始、跟随被中断 attempt 的收尾帧，并在下一 attempt 首帧冻结；ACK 后以持久化消息替换乐观消息，同时保留 `previousToMessageId` 并重写边界事件；发送失败或中止时回滚边界与乐观消息。`ChatMessage.interruptedBySteer` 的转向提示与历史保留逻辑保持不变。`chat-react-native` 导出 headless hook `useSteerTimelineBoundary`（`beginSteerBoundary` / `advanceSteerBoundaryEvents` / `confirmSteerBoundary` / `rollbackSteerBoundaryEvents` / `clearSteerBoundary`），供不持有 transport/state 的 RN 宿主以同一语义维护 `CLIENT_WORK_SEGMENT_*` 边界；`MessageBubble` 的转向提示与 `MessageList` / `ChatPanel` 的工作轨继续消费这些数据。React Native 不内置 `ChatRuntimeWindow`；详见 `docs/integration-guide.md`、`docs/react-native.md` 与 `packages/chat-vue/README.md`。
+
 ## License
 
 <p>

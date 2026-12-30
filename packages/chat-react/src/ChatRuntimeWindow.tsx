@@ -1,14 +1,6 @@
 import { resolveComposerLabels, resolveRuntimeMessage } from "@personai/agent-ui-chat-core";
 import type { ComposerReactProps } from "@personai/agent-ui-composer-react";
 import type { ChatGoalIndicatorProps } from "./ChatGoalIndicator";
-import {
-  acknowledgeSteerBoundary,
-  appendSteerBoundaryEvent,
-  confirmSteerBoundaryEvents,
-  rollbackSteerBoundary,
-  steerBoundaryTargets,
-  type SteerBoundaryTracker,
-} from "./steerTimelineBoundary";
 import { contextCompactionInProgress, historyCompactionEvents } from "@personai/agent-ui-chat-core";
 import type { ChatAnnotation } from "@personai/agent-ui-chat-core";
 import { ChatA2uiSession, AGENT_CATALOG_ID, type ChatA2uiActionHandler as ActionHandler } from "@personai/agent-ui-chat-core";
@@ -18,6 +10,12 @@ import {
   applyMessageProvenance,
   createSteerWorkSegmentEvents,
   aguiEventMillis,
+  acknowledgeSteerBoundary,
+  appendSteerBoundaryEvent,
+  confirmSteerBoundaryEvents,
+  rollbackSteerBoundary,
+  steerBoundaryTargets,
+  type SteerBoundaryTracker,
   messageSenderIsHuman,
   type MessageSender,
   AssistantReplyQueue,

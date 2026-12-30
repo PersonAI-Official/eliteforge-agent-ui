@@ -1,9 +1,7 @@
-import {
-  aguiEventMillis,
-  createSteerWorkSegmentEvents,
-  historyEventRunId,
-} from "@personai/agent-ui-chat-core";
-import type { ChatAguiStreamEvent } from "@personai/agent-ui-chat-core";
+import { aguiEventMillis } from "./transcript";
+import { createSteerWorkSegmentEvents } from "./workTimeline";
+import { historyEventRunId } from "./history";
+import type { ChatAguiStreamEvent } from "./types";
 
 /**
  * Tracks a client-created steer segment boundary. The boundary starts at the
@@ -14,8 +12,8 @@ export interface SteerBoundaryTracker {
   fromMessageId: string;
   toMessageId: string;
   /**
-   * Optimistic id retained after ACK so updaters already queued by React 19
-   * batch matching can still find boundary events carrying the old id.
+   * Optimistic id retained after ACK so a boundary update queued before the
+   * replacement is applied can still find events carrying the old id.
    */
   previousToMessageId?: string | null;
   nativeRunId: string;
@@ -57,7 +55,8 @@ export function matchesSteerBoundaryEvent(
 
 /**
  * ACK commit for a tracker: the persisted user id becomes the primary target,
- * while the optimistic id stays matching for queued React updaters.
+ * while the optimistic id stays matching for updates queued before the
+ * replacement is applied.
  */
 export function acknowledgeSteerBoundary(
   boundary: SteerBoundaryTracker,
@@ -72,8 +71,8 @@ export function acknowledgeSteerBoundary(
 
 /**
  * Replaces optimistic/confirmed boundary markers with the persisted target.
- * Reads `boundary.at` when the updater runs, so a queued closing-frame advance
- * is not lost to the client click timestamp.
+ * Reads `boundary.at` when the replacement runs, so a queued closing-frame
+ * advance is not lost to the client click timestamp.
  */
 export function confirmSteerBoundaryEvents(
   current: readonly ChatAguiStreamEvent[],
@@ -159,8 +158,8 @@ export function appendSteerBoundaryEvent(
           : eventAt - 0.5;
       }
     }
-    // Always rewrite from `current`: React may invoke an updater twice in
-    // development StrictMode with the same previous state.
+    // Always rewrite from `current`: the same state update may be replayed with
+    // the same previous state.
     return {
       events: [
         ...current.map(item => (matchesBoundary(item) ? { ...item, timestamp: boundary.at } : item)),

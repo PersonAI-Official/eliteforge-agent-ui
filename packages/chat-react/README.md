@@ -6,9 +6,9 @@ React 聊天界面和运行时组件。包负责展示会话、消息、附件�
 
 ```sh
 npm install --save-exact \
-  @personai/agent-ui-chat-react@1.0.0-preview.49 \
-  @personai/agent-ui-chat-core@1.0.0-preview.49 \
-  @personai/agent-ui-chat-theme@1.0.0-preview.49
+  @personai/agent-ui-chat-react@1.0.0-preview.55 \
+  @personai/agent-ui-chat-core@1.0.0-preview.55 \
+  @personai/agent-ui-chat-theme@1.0.0-preview.55
 ```
 
 需要 React 19。应用入口引入主题和组件样式：

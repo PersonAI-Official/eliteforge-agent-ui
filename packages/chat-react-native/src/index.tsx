@@ -18,6 +18,13 @@ export * from "./InteractionReceipt";
 export * from "./ToolCard";
 export * from "./WorkRail";
 export * from "./ChatPanel";
+export {
+  useSteerTimelineBoundary,
+  type BeginSteerBoundaryInput,
+  type ConfirmSteerBoundaryInput,
+  type RollbackSteerBoundaryInput,
+  type SteerTimelineBoundaryController,
+} from "./useSteerTimelineBoundary";
 
 /**
  * Re-export the A2UI native renderer so a host only needs this package for a

@@ -6,8 +6,8 @@
 
 ```sh
 npm install --save-exact \
-  @personai/agent-ui-chat-react-native@1.0.0-preview.49 \
-  @personai/agent-ui-chat-core@1.0.0-preview.49
+  @personai/agent-ui-chat-react-native@1.0.0-preview.55 \
+  @personai/agent-ui-chat-core@1.0.0-preview.55
 ```
 
 peer dependencies：`react`（>= 19.2）、`react-native`（>= 0.70）。不导出 CSS 入口。
@@ -59,6 +59,138 @@ import type { ChatMessage } from "@personai/agent-ui-chat-core/headless";
 `ToolCard` 也接受可选的 `labels: ChatWorkRailLabels`，宿主可在其中提供 `tool.resolveName` 覆盖工具标题；默认标题与 Web 相同，来自 `toolCommandCountLabel` / `toolDisplayName`。`result` 只用于判断顶层 `isError`，不会展示原始输出。
 
 `ChatPanel`、`MessageList` 与 `MessageBubble` 支持 `renderMessageActions(message)`，在每条非工作轨消息气泡下方渲染宿主自定义操作按钮（与 `chat-react` 的 `renderMessageActions` 和 `chat-vue` 的 `#messageActions` 对齐）。
+
+## 乐观插话与时间线边界
+
+自 `1.0.0-preview.55` 起，`chat-react-native` 导出 headless hook `useSteerTimelineBoundary`，用于把宿主点击 `steer` 后的乐观插话接入工作轨时间线。RN 组件不持有 state/transport，也没有内建聊天运行时：`useSteerTimelineBoundary` 只保存当前屏幕的 `SteerBoundaryTracker` 与 begin 现场引用，消息列表、live AG-UI 事件、会话状态、传输层和请求取消都由宿主管理；不要为接入边界而复制 Web 的 `ChatRuntimeWindow`。
+
+平台无关的 `SteerBoundaryTracker` 及 `steerBoundaryTargets`、`isSteerBoundaryEvent`、`matchesSteerBoundaryEvent`、`acknowledgeSteerBoundary`、`confirmSteerBoundaryEvents`、`rollbackSteerBoundary`、`appendSteerBoundaryEvent`、`createSteerWorkSegmentEvents` 由 `@personai/agent-ui-chat-core/headless` 导出；hook 只按与 React/Vue 相同的语义驱动这些辅助函数。`MessageBubble` 已识别 `message.interruptedBySteer`（仅 assistant 片段显示“已根据插话转向”），`MessageList` / `ChatPanel` 的工作轨会消费 `CLIENT_WORK_SEGMENT_*` 边界事件。
+
+宿主接入步骤：
+
+1. 用户点击 `steer` 时立即把乐观 USER 消息并入 `messages`，同时记下 `optimisticMessageId` 与上一条人类用户消息的 `previousUserMessageId`。
+2. 调用 `beginSteerBoundary({ previousUserMessageId, optimisticMessageId, expectedRunId, threadId, at, aguiEnabled, currentEvents })`；当 `aguiEnabled !== false` 且有上一条用户消息时，返回 `CLIENT_WORK_SEGMENT_END` / `CLIENT_WORK_SEGMENT_START` 两个事件（否则 `[]`），把返回事件追加到 live AG-UI 事件后按顺序传入 `MessageList` / `ChatPanel` 的 `liveAguiEvents`。
+3. 此后每个实时 AG-UI 事件都通过 `advanceSteerBoundaryEvents(current, event)` 合并；边界会在被中断 attempt 的收尾帧期间后移，并在下一 attempt 的第一帧冻结，保证快速到达的 `TEXT_MESSAGE_END` 仍留在旧分段。
+4. 收到 ACK 后，先把乐观消息替换为节点返回的持久化消息，再调用 `confirmSteerBoundary(current, { optimisticMessageId, confirmedMessageId, previousUserMessageId, threadId, fallbackAt })` 重写边界事件；tracker 会把乐观 id 保留为 `previousToMessageId`，兼容已经入队的更新。
+5. 发送失败或中止时，从 `messages` 移除乐观消息，并调用 `rollbackSteerBoundaryEvents(current, { previousUserMessageId, optimisticMessageId })` 移除对应边界事件。
+6. 切换会话或重置运行状态时调用 `clearSteerBoundary()`。每个屏幕/会话使用自己的 hook 实例，不要做成全局单例。
+
+> 示例仅展示 steer 路径，普通发送/停止/历史加载等宿主逻辑按实际实现接入。
+
+```tsx
+import { useState } from "react";
+import {
+  ChatPanel,
+  useSteerTimelineBoundary,
+} from "@personai/agent-ui-chat-react-native";
+import {
+  mergeChatMessagesChronologically,
+  type ChatAguiStreamEvent,
+  type ChatMessage,
+} from "@personai/agent-ui-chat-core/headless";
+
+function ChatScreen({
+  runId,
+  threadId,
+  sendSteer,
+}: {
+  runId: string;
+  threadId: string;
+  sendSteer: (input: { runId: string; content: string }) => Promise<{ message: ChatMessage }>;
+}) {
+  const [draft, setDraft] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [liveAguiEvents, setLiveAguiEvents] = useState<ChatAguiStreamEvent[]>([]);
+  const steerBoundary = useSteerTimelineBoundary();
+
+  // 宿主收到的每条实时 AG-UI 事件都先推进边界，再写入 live 事件列表。
+  const pushLiveEvent = (event: ChatAguiStreamEvent) => {
+    setLiveAguiEvents((current) =>
+      steerBoundary.advanceSteerBoundaryEvents(current, event),
+    );
+  };
+
+  async function steer(content: string) {
+    const previousUser = [...messages]
+      .reverse()
+      .find((message) => message.role === "USER");
+    const eventTimes = liveAguiEvents.map((event) =>
+      typeof event.timestamp === "number" ? event.timestamp : 0,
+    );
+    const at = Math.max(Date.now(), ...eventTimes.map((time) => time + 1));
+    const optimisticMessageId = `LOCAL-${Date.now()}-STEER`;
+    const optimistic: ChatMessage = {
+      id: optimisticMessageId,
+      messageId: optimisticMessageId,
+      sessionId: threadId,
+      runId,
+      role: "USER",
+      channel: "conversation",
+      actor: "user",
+      content,
+      createdAt: new Date(at).toISOString(),
+    };
+    setDraft("");
+    setMessages((current) =>
+      mergeChatMessagesChronologically(current, [optimistic]),
+    );
+    const boundaryEvents = steerBoundary.beginSteerBoundary({
+      previousUserMessageId: previousUser?.messageId,
+      optimisticMessageId,
+      expectedRunId: runId,
+      threadId,
+      at,
+      currentEvents: liveAguiEvents,
+    });
+    if (boundaryEvents.length) {
+      setLiveAguiEvents((current) => [...current, ...boundaryEvents]);
+    }
+
+    try {
+      const { message } = await sendSteer({ runId, content });
+      setMessages((current) =>
+        mergeChatMessagesChronologically(
+          current.filter((item) => item.messageId !== optimisticMessageId),
+          [message],
+        ),
+      );
+      setLiveAguiEvents((current) =>
+        steerBoundary.confirmSteerBoundary(current, {
+          optimisticMessageId,
+          confirmedMessageId: message.messageId,
+          previousUserMessageId: previousUser?.messageId,
+          threadId,
+          fallbackAt: at,
+        }),
+      );
+    } catch {
+      setMessages((current) =>
+        current.filter((item) => item.messageId !== optimisticMessageId),
+      );
+      setLiveAguiEvents((current) =>
+        steerBoundary.rollbackSteerBoundaryEvents(current, {
+          previousUserMessageId: previousUser?.messageId,
+          optimisticMessageId,
+        }),
+      );
+    }
+  }
+
+  return (
+    <ChatPanel
+      draft={draft}
+      liveAguiEvents={liveAguiEvents}
+      messages={messages}
+      onDraftChange={setDraft}
+      onSend={(mode) => {
+        if (mode === "steer") void steer(draft);
+      }}
+    />
+  );
+}
+```
+
+Hook 返回 `{ beginSteerBoundary, advanceSteerBoundaryEvents, confirmSteerBoundary, rollbackSteerBoundaryEvents, clearSteerBoundary }`，所有方法保持引用稳定；输入与控制器类型 `BeginSteerBoundaryInput`、`ConfirmSteerBoundaryInput`、`RollbackSteerBoundaryInput`、`SteerTimelineBoundaryController` 随包导出。
 
 ## 消息批注
 
