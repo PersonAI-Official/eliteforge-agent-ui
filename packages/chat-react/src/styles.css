@@ -469,6 +469,27 @@
   word-break: break-all;
 }
 
+/* Soft closure hint for an assistant reply interrupted by a steering message.
+   Reuses the existing Chat tokens so completed replies keep their appearance. */
+.ef-chat__steer-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--agent-ui-chat-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ef-chat__steer-note::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--agent-ui-chat-border);
+}
+
 .ef-chat__inspection-attachments {
   display: flex;
   max-width: 100%;

@@ -96,6 +96,12 @@ export interface MessageProvenance {
 export interface ChatMessage {
   /** Provider-supplied phase; omitted when the provider did not identify it. */
   phase?: string | null;
+  /**
+   * True when a live assistant message was soft-closed by
+   * `CUSTOM("framework.message.aborted", { reason: "steered" })`. The card keeps
+   * its partial content and must never be reopened by late frames.
+   */
+  interruptedBySteer?: boolean;
   annotations?: ChatAnnotation[];
   /** Display-only response to an interaction; never sent as another chat turn. */
   interactionResponse?: { toolCallId?: string; kind?: "form" | "question" | "approval"; summaryLabel?: string; requestId: string; answeredAt?: number; rows: { label: string; value: string }[]; approval?: ChatApprovalResponse };

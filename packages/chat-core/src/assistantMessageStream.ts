@@ -22,6 +22,8 @@ export interface AssistantMessageUpdate {
  */
 export class AssistantMessageStream {
   private readonly messages = new Map<string, StreamMessage>();
+  /** Message ids soft-closed before their start/content frames arrived out of order. */
+  private readonly aborted = new Set<string>();
   private readonly seen = new Set<string>();
   private readonly unkeyed = new WeakSet<object>();
   private readonly ignored = new Set<string>();
@@ -54,6 +56,24 @@ export class AssistantMessageStream {
       state.message = { ...state.message, phase: value.phase };
       return { message: state.message, ended: state.ended };
     }
+    if (type === "CUSTOM" && event.name === "framework.message.aborted") {
+      const value = event.value as { messageId?: unknown; reason?: unknown } | undefined;
+      const messageId = typeof value?.messageId === "string" && value.messageId
+        ? value.messageId
+        : typeof event.messageId === "string" ? event.messageId : "";
+      if (!messageId) return null;
+      this.hasIdentity = true;
+      this.aborted.add(messageId);
+      const state = this.messages.get(messageId);
+      if (!state) return null;
+      const steered = value?.reason === "steered";
+      const markSteered = steered && !state.message.interruptedBySteer;
+      if (state.ended && !markSteered) return null;
+      if (markSteered) state.message = { ...state.message, interruptedBySteer: true };
+      state.ended = true;
+      if (this.activeId === messageId) this.activeId = null;
+      return { message: state.message, ended: true };
+    }
     if (!["TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END"].includes(type)
         || !event.messageId) return null;
     this.hasIdentity = true;
@@ -66,6 +86,7 @@ export class AssistantMessageStream {
       existing.message = { ...existing.message, phase };
       return { message: existing.message, ended: true };
     }
+    if (this.aborted.has(event.messageId)) return null;
     const key = aguiEventStableKey(event);
     if (key ? this.seen.has(key) : this.unkeyed.has(event)) return null;
     if (key) this.seen.add(key); else this.unkeyed.add(event);
@@ -135,9 +156,13 @@ export class AssistantMessageStream {
     return mergeChatMessagesChronologically(current, acknowledged, removed)
       .map(message => {
         const transferred = transferredArtifacts.get(message.messageId);
-        return transferred && !parseArtifacts(message.artifacts)
+        const next = transferred && !parseArtifacts(message.artifacts)
           ? { ...message, artifacts: transferred }
           : message;
+        const liveSteered = this.messages.get(message.messageId)?.message.interruptedBySteer;
+        return liveSteered && !next.interruptedBySteer
+          ? { ...next, interruptedBySteer: true }
+          : next;
       })
       .filter(message => !this.messages.has(message.messageId) || Boolean(message.content.trim()) || Boolean(message.a2ui) || parseArtifacts(message.artifacts) !== null);
   }

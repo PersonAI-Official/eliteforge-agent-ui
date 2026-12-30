@@ -1,6 +1,11 @@
 import { resolveComposerLabels, resolveRuntimeMessage } from "@personai/agent-ui-chat-core";
 import type { ComposerReactProps } from "@personai/agent-ui-composer-react";
 import type { ChatGoalIndicatorProps } from "./ChatGoalIndicator";
+import {
+  appendSteerBoundaryEvent,
+  isSteerBoundaryEvent,
+  type SteerBoundaryTracker,
+} from "./steerTimelineBoundary";
 import { contextCompactionInProgress, historyCompactionEvents } from "@personai/agent-ui-chat-core";
 import type { ChatAnnotation } from "@personai/agent-ui-chat-core";
 import { ChatA2uiSession, AGENT_CATALOG_ID, type ChatA2uiActionHandler as ActionHandler } from "@personai/agent-ui-chat-core";
@@ -353,6 +358,10 @@ export function ChatRuntimeWindow({
   const abortRef = useRef<AbortController | null>(null);
   const steerAbortRef = useRef<AbortController | null>(null);
   const steeringRef = useRef(false);
+  // Client steer markers start at the click time, then follow the closing
+  // frames of the interrupted attempt so its fast TEXT_MESSAGE_END stays in
+  // the old segment. They freeze at the first frame of the next attempt.
+  const steerBoundaryRef = useRef<SteerBoundaryTracker | null>(null);
   const autoDrainEpochRef = useRef(0);
   const streamAbortReasonsRef = useRef(
     new WeakMap<AbortController, "detach" | "none" | "stop">(),
@@ -410,7 +419,13 @@ export function ChatRuntimeWindow({
     setMessages(current => {
       const next = fallbackId ? current.filter(item => item.messageId !== fallbackId) : current;
       if (ended && !message.content.trim()) return next.filter(item => item.messageId !== message.messageId);
-      return next.some(item => item.messageId === message.messageId) ? next.map(item => item.messageId === message.messageId ? { ...item, phase: message.phase } : item)
+      return next.some(item => item.messageId === message.messageId) ? next.map(item => item.messageId === message.messageId
+        ? {
+            ...item,
+            phase: message.phase,
+            ...(message.interruptedBySteer ? { interruptedBySteer: true } : {}),
+          }
+        : item)
         : [...next, { ...message, content: "" }];
     });
     setStreamingAssistantMessageCode(stream.activeMessageId);
@@ -418,6 +433,23 @@ export function ChatRuntimeWindow({
       setLiveAguiPending(false);
       assistantReplyQueueRef.current?.enqueue(message.messageId, delta, agentReplyEffectRef.current);
     }
+  }
+
+  /** Keep live steer context across the history snapshot that follows a run. */
+  function preserveSteerInterrupted(previous: readonly ChatMessage[], next: readonly ChatMessage[]) {
+    const interrupted = new Set(previous.filter(message => message.interruptedBySteer).map(message => message.messageId));
+    if (!interrupted.size) return [...next];
+    return next.map(message => (
+      interrupted.has(message.messageId) && !message.interruptedBySteer
+        ? { ...message, interruptedBySteer: true }
+        : message
+    ));
+  }
+
+  function withSteerBoundaryAdvance(current: ChatAguiStreamEvent[], event: ChatAguiStreamEvent) {
+    const next = appendSteerBoundaryEvent(current, event, steerBoundaryRef.current);
+    steerBoundaryRef.current = next.boundary;
+    return next.events;
   }
 
   useEffect(() => () => assistantReplyQueueRef.current?.dispose(), []);
@@ -665,7 +697,7 @@ export function ChatRuntimeWindow({
       try {
         const page = await activeAdapter.loadHistory(sessionId, { limit: 20, cursor: null });
         if (!canApply()) return;
-        setMessages(historyMessages(page, config.userInputLabels)); setHistorySnapshot(page); setHistoryCursor(page.nextCursor);
+        setMessages((current) => preserveSteerInterrupted(current, historyMessages(page, config.userInputLabels))); setHistorySnapshot(page); setHistoryCursor(page.nextCursor);
         const pending = historyUserInputRequests(page, config.userInputLabels);
         setUserInputRequests(pending); setUserInputRequest(pending[0] ?? null);
         setProtocolEvents(historyCompactionEvents(page)); setAguiEvents([]);
@@ -926,7 +958,7 @@ export function ChatRuntimeWindow({
         try {
           const page = await activeAdapter.loadHistory(sessionId, { limit: 20, cursor: null });
           if (activeSessionCodeRef.current === sessionId && readEpoch === presentationRefreshEpochRef.current) {
-            setMessages(historyMessages(page, config.userInputLabels)); setHistorySnapshot(page); setHistoryCursor(page.nextCursor);
+            setMessages((current) => preserveSteerInterrupted(current, historyMessages(page, config.userInputLabels))); setHistorySnapshot(page); setHistoryCursor(page.nextCursor);
             setProtocolEvents(historyCompactionEvents(page));
             const pending = historyUserInputRequests(page, config.userInputLabels);
             setUserInputRequests(pending); setUserInputRequest(pending[0] ?? null);
@@ -1338,7 +1370,7 @@ export function ChatRuntimeWindow({
               setMessages((current) => mergeSteeredAsyncNoticeMessage(current, steeredNotice));
             }
             if (!aguiEnabled) return;
-            setLiveAguiEvents((current) => [...current, event]);
+            setLiveAguiEvents((current) => withSteerBoundaryAdvance(current, event));
             if (runId) {
               const eventType = String(event.type ?? "").toUpperCase();
               if ((eventType === "RUN_ERROR" || eventType === "AGENT.RUN.FAILED") && !isAguiPresentationFailureEvent(event)) {
@@ -1529,7 +1561,7 @@ export function ChatRuntimeWindow({
     const input = a2uiSession.prepareAction(message, metadata, context.surface);
     const textStream = new AssistantMessageStream(activeSession);
     void activeAdapter.sendA2uiActionStream(activeSession, input, {
-      onAguiEvent: event => { if (abortRef.current !== controller || activeSessionCodeRef.current !== activeSession.sessionId) return; receiveA2ui(event); receiveAssistantMessage(textStream, event); if (event.runId) { activeRunCodeRef.current = event.runId; setActiveRunCode(event.runId); } setLiveAguiEvents(current => [...current, event]); },
+      onAguiEvent: event => { if (abortRef.current !== controller || activeSessionCodeRef.current !== activeSession.sessionId) return; receiveA2ui(event); receiveAssistantMessage(textStream, event); if (event.runId) { activeRunCodeRef.current = event.runId; setActiveRunCode(event.runId); } setLiveAguiEvents(current => withSteerBoundaryAdvance(current, event)); },
     }, controller.signal).then(result => {
       a2uiSession.completeAction(input.actionId);
       if (activeSessionCodeRef.current !== activeSession.sessionId) return;
@@ -1658,7 +1690,7 @@ export function ChatRuntimeWindow({
               setMessages((current) => mergeSteeredAsyncNoticeMessage(current, steeredNotice));
             }
             if (!aguiEnabled) return;
-            setLiveAguiEvents((current) => [...current, event]);
+            setLiveAguiEvents((current) => withSteerBoundaryAdvance(current, event));
             const runId = String(event.runId ?? event.runId ?? "");
             if (runId && continuationAnchorMessageCode) {
               setLiveAguiAnchorMessageCodes((current) => current[runId]
@@ -1791,8 +1823,13 @@ export function ChatRuntimeWindow({
     const previousUser = [...messages].reverse().find((message) =>
       message.role === "USER" && messageSenderIsHuman(message));
     optimisticMessageSequenceRef.current += 1;
+    const latestMessageAt = messages.reduce((latest, message) => {
+      const parsed = Date.parse(message.createdAt);
+      return Number.isFinite(parsed) ? Math.max(latest, parsed) : latest;
+    }, 0);
     const optimisticAt = Math.max(
       Date.now(),
+      latestMessageAt + 1,
       ...liveAguiEvents.map(aguiEventMillis).filter((value): value is number => value !== null).map((value) => value + 1),
     );
     const optimisticMessageId = `LOCAL-${Date.now()}-${optimisticMessageSequenceRef.current}-STEER`;
@@ -1826,16 +1863,27 @@ export function ChatRuntimeWindow({
       : [];
     setMessages((current) => mergeChatMessagesChronologically(current, [optimisticMessage]));
     if (optimisticBoundaryEvents.length) {
+      steerBoundaryRef.current = {
+        fromMessageId: previousUser!.messageId,
+        toMessageId: optimisticMessageId,
+        nativeRunId,
+        runId: expectedRunId,
+        at: optimisticAt,
+        lastClosingAt: null,
+        frozen: false,
+      };
       setLiveAguiEvents((current) => [...current, ...optimisticBoundaryEvents]);
     }
     const removeOptimisticSteer = () => {
       if (activeSessionCodeRef.current !== activeSession.sessionId) return;
+      if (steerBoundaryRef.current?.fromMessageId === previousUser?.messageId
+        && steerBoundaryRef.current?.toMessageId === optimisticMessageId) {
+        steerBoundaryRef.current = null;
+      }
       setMessages((current) => current.filter((message) => message.messageId !== optimisticMessageId));
       if (optimisticBoundaryEvents.length) {
         setLiveAguiEvents((current) => current.filter((event) => !(
-          (event.type === "CLIENT_WORK_SEGMENT_START" || event.type === "CLIENT_WORK_SEGMENT_END")
-          && event.fromMessageId === previousUser?.messageId
-          && event.toMessageId === optimisticMessageId
+          isSteerBoundaryEvent(event, previousUser?.messageId, optimisticMessageId)
         )));
       }
     };
@@ -1857,8 +1905,9 @@ export function ChatRuntimeWindow({
           [result.message],
         ));
         if (optimisticBoundaryEvents.length && previousUser) {
+          const boundaryAt = steerBoundaryRef.current?.at ?? optimisticAt;
           const confirmedBoundaryEvents = createSteerWorkSegmentEvents({
-            at: optimisticAt,
+            at: boundaryAt,
             fromMessageId: previousUser.messageId,
             nativeRunId,
             runId: expectedRunId,
@@ -1867,12 +1916,14 @@ export function ChatRuntimeWindow({
           });
           setLiveAguiEvents((current) => [
             ...current.filter((event) => !(
-              (event.type === "CLIENT_WORK_SEGMENT_START" || event.type === "CLIENT_WORK_SEGMENT_END")
-              && event.fromMessageId === previousUser.messageId
-              && event.toMessageId === optimisticMessageId
+              isSteerBoundaryEvent(event, previousUser.messageId, optimisticMessageId)
             )),
             ...confirmedBoundaryEvents,
           ]);
+          if (steerBoundaryRef.current?.fromMessageId === previousUser.messageId
+            && steerBoundaryRef.current?.toMessageId === optimisticMessageId) {
+            steerBoundaryRef.current.toMessageId = result.message.messageId;
+          }
         }
       }
       // A resolved ACK means the backend accepted and persisted the steer.
@@ -1974,7 +2025,7 @@ export function ChatRuntimeWindow({
       setPendingAnnotations(pendingAnnotations.filter(a => !removedIds.has(a.messageId)));
       const page = await activeAdapter.loadHistory(sessionId, { limit: 20, cursor: null });
       if (activeSessionCodeRef.current !== sessionId) return;
-      setMessages(historyMessages(page, config.userInputLabels)); setHistorySnapshot(page); setHistoryCursor(page.nextCursor);
+      setMessages((current) => preserveSteerInterrupted(current, historyMessages(page, config.userInputLabels))); setHistorySnapshot(page); setHistoryCursor(page.nextCursor);
       setProtocolEvents(historyCompactionEvents(page));
       await reloadA2ui();
     } catch (error) {
@@ -1984,7 +2035,7 @@ export function ChatRuntimeWindow({
         try {
           const page = await activeAdapter.loadHistory(sessionId, { limit: 20, cursor: null });
           if (activeSessionCodeRef.current === sessionId) {
-            setMessages(historyMessages(page, config.userInputLabels)); setHistorySnapshot(page); setHistoryCursor(page.nextCursor);
+            setMessages((current) => preserveSteerInterrupted(current, historyMessages(page, config.userInputLabels))); setHistorySnapshot(page); setHistoryCursor(page.nextCursor);
           }
         } catch { /* Keep the last confirmed view and surface the original error. */ }
       }

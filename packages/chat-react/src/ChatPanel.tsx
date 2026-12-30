@@ -685,6 +685,7 @@ function ChatBubble({
         data-theme-anchor="chat-message"
         data-theme-part={isSystemNotice ? "chat-message-system" : isUser ? "chat-message-user" : "chat-message-assistant"}
         data-streaming={isStreaming ? "true" : undefined}
+        data-steer-interrupted={!isUser && message.interruptedBySteer ? "true" : undefined}
         onClick={isUser && !message.interactionResponse ? (event) => {
           const target = event.target as HTMLElement | null;
           if (target?.closest("button, a, input, textarea, select, [role='button']")) return;
@@ -709,6 +710,11 @@ function ChatBubble({
             emptyMessage={message.a2ui || artifacts ? "" : emptyAssistantMessage}
           />
         )}
+        {!isUser && !isSystemNotice && message.interruptedBySteer ? (
+          <div className="ef-chat__steer-note" role="status">
+            {locale?.toLowerCase().startsWith("zh") ? "已根据插话转向" : "Redirected by your steering message"}
+          </div>
+        ) : null}
         {missingCitations.length ? <div className="ef-chat__reply-annotations">{missingCitations.map(annotation => <span key={annotation.id} role="button" data-annotation-source-id={annotation.messageId} tabIndex={0} className="ef-chat__annotation-reference" data-annotation-tooltip={chatAnnotationTooltip(annotation, annotationLabels)}>{annotationLabels.annotation(turnAnnotations.indexOf(annotation) + 1)}</span>)}</div> : null}
         {message.a2ui ? <ChatA2UI message={message} runtime={a2uiSession} disabled={a2uiDisabled} onAction={onA2UIAction} /> : null}
         {artifacts ? (

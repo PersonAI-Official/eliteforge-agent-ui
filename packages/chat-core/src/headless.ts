@@ -7,6 +7,7 @@
  * existing React/Vue consumers are unchanged.
  */
 export * from "./types";
+export * from "./assistantMessageStream";
 export * from "./annotationTypes";
 export * from "./annotationModel";
 export * from "./chatMessages";
