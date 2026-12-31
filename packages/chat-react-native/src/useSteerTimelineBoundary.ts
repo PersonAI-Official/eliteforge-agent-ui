@@ -247,6 +247,11 @@ export function useSteerTimelineBoundary(): SteerTimelineBoundaryController {
         input.optimisticMessageId,
       );
       trackerRef.current = next.boundary;
+      if (next.boundary === null) {
+        // A fully cleared tracker must not be resurrected by a late ACK from
+        // the rolled-back attempt.
+        beginSceneRef.current = null;
+      }
       return next.events;
     },
     [],
