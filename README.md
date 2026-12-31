@@ -137,6 +137,12 @@ Finished context-compaction notices can expand block details supplied through `H
 
 `1.0.0-preview.56` 中，`chat-react-native` 的 `Composer` 新增可选 `queuedSteerDisabled`（默认 `false`），独立控制排队消息“立即插话”按钮的禁用、无障碍状态与图标透明度，与 `composer-react` / `composer-vue` 对齐，`ChatPanel` 会转发该属性；`useSteerTimelineBoundary` 的 `rollbackSteerBoundaryEvents` 在完全回滚（`next.boundary === null`）时同时清空 begin 现场，使已回滚的边界不会被迟到的 ACK 重新建立。本版本已包含上一笔 rollback 修复。详见 `docs/react-native.md` 与 `packages/chat-react-native/README.md`。
 
+`1.0.0-preview.58` 中，`chat-react-native` 的 `MessageBubble` 在 `processMessage` 为 `true`（且非系统通知）时去掉气泡背景、圆角与内边距，对齐 Web 端 `.ef-chat__message--process`；`chat-core` 的 `buildTranscriptWorkTimeline` 在同一轮次内折叠相邻（允许间隔工具/推理卡片）且文本完全一致的纯文本 assistant 过程消息，避免 `ask_user` 等场景重复显示。
+
+`1.0.0-preview.60` 中，统一三端用户消息气泡宽度为自适应：`chat-react` / `chat-vue` 的 `.ef-chat__message--user` 改为 `width: fit-content; max-width: min(420px, 100%)`，`chat-react-native` 的 `MessageBubble` 移除固定 `width: "85%"` 并改为 `maxWidth: "85%"`。
+
+`1.0.0-preview.61` 中，`ChatAdapter` 新增可选方法 `subscribeSessionChanges(sessionId, onChange)`（`ChatSessionChangeEvent`），`chat-core`（根入口与 `/headless`）导出平台无关的 `shouldReconcileSessionChange`、`isIdleHistoryUnchanged` 与 `createSessionChangeReconciler`（80ms 防抖、单飞并发合并）；React / Vue `ChatRuntimeWindow` 接入无损外部对账（保留滚动位置、草稿与空闲时的历史分页，过滤 `metadata_changed` / 本地 `sending` / 已收尾 `run_finished` 自回声，发现活动运行时自动切入 1s 轮询），`chat-react-native` 导出同语义的 headless hook `useSessionChangeSync`。
+
 ## License
 
 <p>

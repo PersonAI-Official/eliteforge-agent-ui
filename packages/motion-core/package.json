@@ -1,6 +1,6 @@
 {
   "name": "@personai/agent-ui-motion-core",
-  "version": "1.0.0-preview.56",
+  "version": "1.0.0-preview.61",
   "type": "module",
   "files": [
     "dist",

@@ -342,15 +342,14 @@
 
 .ef-chat__message--user {
   align-self: flex-end;
-  width: min(420px, 100%);
-  max-width: 100%;
+  width: fit-content;
+  max-width: min(420px, 100%);
   box-sizing: border-box;
   background: var(--agent-ui-chat-surface-strong);
 }
 
 .ef-chat__message--user.ef-chat__message--collapsed {
   position: relative;
-  height: 140px;
   max-height: 140px;
   overflow: hidden;
   cursor: pointer;

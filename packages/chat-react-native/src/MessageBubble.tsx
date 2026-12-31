@@ -326,13 +326,11 @@ export function MessageBubble({
             style={{
               backgroundColor: theme.userBubbleColor,
               borderRadius: theme.borderRadius,
-              height: userMessageExpanded ? undefined : 140,
               maxHeight: userMessageExpanded ? undefined : 140,
-              maxWidth: 420,
+              maxWidth: "85%",
               overflow: userMessageExpanded ? "visible" : "hidden",
               paddingHorizontal: 12,
               paddingVertical: 8,
-              width: "85%",
             }}
           >
             <Text
@@ -343,18 +341,22 @@ export function MessageBubble({
               {body}
             </Text>
           </Pressable>
-        ) : (
+        ) : (() => {
+          const plainProcessBubble = !isSystemNotice && processMessage;
+          return (
           <View
             style={{
-              backgroundColor: isSystemNotice
-                ? theme.surfaceColor
-                : theme.assistantBubbleColor,
+              backgroundColor: plainProcessBubble
+                ? "transparent"
+                : isSystemNotice
+                  ? theme.surfaceColor
+                  : theme.assistantBubbleColor,
               borderColor: isSystemNotice ? theme.borderColor : undefined,
-              borderRadius: theme.borderRadius,
+              borderRadius: plainProcessBubble ? 0 : theme.borderRadius,
               borderWidth: isSystemNotice ? 1 : 0,
-              maxWidth: "92%",
-              paddingHorizontal: 12,
-              paddingVertical: 8,
+              maxWidth: plainProcessBubble ? "100%" : "92%",
+              paddingHorizontal: plainProcessBubble ? 0 : 12,
+              paddingVertical: plainProcessBubble ? 0 : 8,
             }}
           >
             <Markdown content={body} theme={theme} />
@@ -388,7 +390,8 @@ export function MessageBubble({
               </View>
             ) : null}
           </View>
-        )
+          );
+        })()
       ) : null}
       {!user && missingCitations.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4 }}>

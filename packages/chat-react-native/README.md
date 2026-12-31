@@ -192,6 +192,14 @@ function ChatScreen({
 
 Hook 返回 `{ beginSteerBoundary, advanceSteerBoundaryEvents, confirmSteerBoundary, rollbackSteerBoundaryEvents, clearSteerBoundary }`，所有方法保持引用稳定；输入与控制器类型 `BeginSteerBoundaryInput`、`ConfirmSteerBoundaryInput`、`RollbackSteerBoundaryInput`、`SteerTimelineBoundaryController` 随包导出。
 
+## 外部会话变更对账（`useSessionChangeSync`）
+
+自 `1.0.0-preview.61` 起，`chat-react-native` 导出 headless hook `useSessionChangeSync`，与 React / Vue `ChatRuntimeWindow` 共用 `@personai/agent-ui-chat-core/headless` 的 `shouldReconcileSessionChange`、`isIdleHistoryUnchanged` 与 `createSessionChangeReconciler`：
+
+- 输入：`{ sessionId, subscribeSessionChanges?, onReconcile, sending?, completedRunKeys?, debounceMs? }`。
+- 返回：`{ notifySessionChange, reconcileNow }`（稳定引用）。
+- 行为与 Web 一致：忽略 `metadata_changed`、本地流式期间（`sending`）及 `completedRunKeys` 已记录的 `run_finished` 自回声；80ms 防抖并单飞合并并发对账（最多补跑一次尾随对账）。宿主可在前后台切换、窗口聚焦或重连时调用 `notifySessionChange({ sessionId, kind: "resync" })`。
+
 ## 消息批注
 
 `ChatPanel` / `MessageList` 会从 `ChatMessage.annotations` 派生同一用户轮次的批注映射，并传给 `MessageBubble`：

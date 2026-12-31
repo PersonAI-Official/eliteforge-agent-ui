@@ -382,9 +382,10 @@ export function buildTranscriptWorkTimeline(messages: ChatMessage[], presentatio
     const turnMessages = messages.filter(message => messageIds.has(message.messageId)
       || Boolean(message.interactionResponse && scopeByMessage.get(message.messageId) === scope));
     const finalMessageId = last.completed ? last.finalMessageId : undefined;
-    const items = buildItems(turnMessages, events, !events.length, tools, emittedTools, group.nativeId,
+    const rawItems = buildItems(turnMessages, events, !events.length, tools, emittedTools, group.nativeId,
       options.showReasoningCards !== false).map(entry => entry.item)
       .filter(item => item.kind !== "message" || item.message.messageId !== finalMessageId);
+    const items = dedupeConsecutiveProcessMessages(rawItems);
     for (const message of turnMessages) {
       managedMessageIds.add(message.messageId);
       if (message.messageId !== finalMessageId) processMessageIds.add(message.messageId);
@@ -471,6 +472,41 @@ function resolvedTools(messages: ChatMessage[], events: TranscriptAguiEvent[]): 
 function isVisibleTranscriptMessage(message: ChatMessage) {
   return Boolean(message.content.trim() || message.a2ui || parseArtifacts(message.artifacts) !== null || message.history?.message.structured != null
     || message.history?.message.content.some(block => !["Text", "Reasoning"].includes(block.type)));
+}
+
+function isPlainTextAssistantProcessMessage(message: ChatMessage): boolean {
+  if (message.role !== "ASSISTANT") return false;
+  if (message.provenance?.sender.kind.toUpperCase() === "SYSTEM") return false;
+  if (!message.content.trim()) return false;
+  if (message.a2ui || message.interactionResponse || parseArtifacts(message.artifacts) !== null) return false;
+  if (message.history?.message.structured != null) return false;
+  if (message.history?.message.content.some(block => !["Text", "Reasoning"].includes(block.type))) return false;
+  return true;
+}
+
+/**
+ * Collapse consecutive plain-text assistant process messages with identical
+ * trimmed text (even when separated by tool/reasoning cards such as ask_user)
+ * so the work rail keeps the first occurrence in causal order.
+ */
+function dedupeConsecutiveProcessMessages(items: WorkTimelineItem[]): WorkTimelineItem[] {
+  let lastPlainText: string | null = null;
+  const result: WorkTimelineItem[] = [];
+  for (const item of items) {
+    if (item.kind !== "message") {
+      result.push(item);
+      continue;
+    }
+    if (isPlainTextAssistantProcessMessage(item.message)) {
+      const text = item.message.content.trim();
+      if (text === lastPlainText) continue;
+      lastPlainText = text;
+    } else {
+      lastPlainText = null;
+    }
+    result.push(item);
+  }
+  return result;
 }
 
 type PlacedWorkItem = { item: WorkTimelineItem; afterMessageId: string | null };

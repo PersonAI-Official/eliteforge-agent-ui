@@ -25,6 +25,11 @@ export {
   type RollbackSteerBoundaryInput,
   type SteerTimelineBoundaryController,
 } from "./useSteerTimelineBoundary";
+export {
+  useSessionChangeSync,
+  type SessionChangeSyncController,
+  type UseSessionChangeSyncOptions,
+} from "./useSessionChangeSync";
 
 /**
  * Re-export the A2UI native renderer so a host only needs this package for a

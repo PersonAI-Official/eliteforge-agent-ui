@@ -47,6 +47,9 @@ import {
   removeQueuedChatSubmission,
   reorderQueuedChatSubmission,
   takeNextQueuedChatSubmission,
+  createSessionChangeReconciler,
+  isIdleHistoryUnchanged,
+  shouldReconcileSessionChange,
   type ChatFloatingState,
   type ChatAdapter,
   type AssistantReplyEffect,
@@ -308,6 +311,8 @@ export function ChatRuntimeWindow({
   const presentedMessages = useMemo(() => mergeChatMessagesChronologically(messages, a2uiSession.messages()), [messages, a2uiSession, a2uiEpoch]);
 
   const [historySnapshot, setHistorySnapshot] = useState<SessionHistory | null>(null);
+  const historySnapshotRef = useRef<SessionHistory | null>(null);
+  historySnapshotRef.current = historySnapshot;
   const [historyCursor, setHistoryCursor] = useState<HistoryCursor | null>(null);
   const [historyLoadingOlder, setHistoryLoadingOlder] = useState(false);
   const [userInputRequest, setUserInputRequest] = useState<ChatUserInputRequest | null>(null);
@@ -1051,6 +1056,81 @@ export function ChatRuntimeWindow({
     };
   }, [activeAdapter, aguiEnabled, onError, protocolReplayEnabled, readSessionStateParts, reportReadErrors, session?.sessionId]);
 
+  const reconcileSessionStateRef = useRef<((sessionId: string) => Promise<void>) | null>(null);
+  const sessionRef = useRef<ChatSession | null>(session);
+  sessionRef.current = session;
+
+  const reconcileSessionState = useCallback(async (sessionId: string) => {
+    if (!sessionId || deletingTurnRef.current || activeSessionCodeRef.current !== sessionId) return;
+    const readEpoch = presentationRefreshEpochRef.current;
+    try {
+      const { nextMessages, nextAguiEvents, nextProtocolEvents, nextActiveRun, nextUserInputRequests, nextHistory, errors, healthNotice, healthyProtocolEvents } =
+        await readSessionStateParts(sessionId);
+      if (activeSessionCodeRef.current !== sessionId || readEpoch !== presentationRefreshEpochRef.current) return;
+      reportReadErrors(sessionId, errors);
+      const previousHistory = historySnapshotRef.current;
+      const idleUnchanged = Boolean(
+        nextHistory && isIdleHistoryUnchanged(previousHistory, nextHistory, nextActiveRun ?? null),
+      );
+      if (!idleUnchanged && !sendingRef.current && nextMessages !== undefined) {
+        setMessages((current) => preserveSteerInterrupted(current, nextMessages));
+        if (nextHistory) {
+          historySnapshotRef.current = nextHistory;
+          setHistorySnapshot(nextHistory);
+          setHistoryCursor(nextHistory.nextCursor);
+          const committed = new Set(
+            nextHistory.runs
+              .filter((r) => ["Completed", "Failed", "Interrupted", "Waiting"].includes(r.status))
+              .map((r) => r.id),
+          );
+          if (committed.size > 0) {
+            setLiveAguiEvents((events) => events.filter((e) => !committed.has(historyEventRunId(e))));
+          }
+          if (previousHistory && nextHistory.version !== previousHistory.version) {
+            setSubmissionError(null);
+            void reloadA2ui().catch(() => {});
+          }
+        }
+      }
+      if (healthyProtocolEvents !== undefined) {
+        setLiveAguiEvents((current) => removeRecoveredReadHealth(current, sessionId, healthyProtocolEvents));
+      }
+      if (nextAguiEvents !== undefined) setAguiEvents(nextAguiEvents);
+      if (nextProtocolEvents !== undefined) setProtocolEvents(nextProtocolEvents);
+      else if (healthNotice) setProtocolEvents((current) => [
+        ...current.filter((event) => !(event.type === "CUSTOM" && event.name === "agent.presentation.incomplete")),
+        healthNotice,
+      ]);
+      if (nextUserInputRequests !== undefined && !idleUnchanged) {
+        setUserInputRequests(nextUserInputRequests);
+        setUserInputRequest(nextUserInputRequests.find((request) => request.status === "Pending") ?? null);
+      }
+      if (nextActiveRun !== undefined) {
+        replaceRemoteActiveRun(nextActiveRun);
+        if (nextActiveRun) {
+          replaceActiveRunStatusPending(false);
+        } else if (
+          activeRunStatusPendingRef.current
+          && !sendingRef.current
+        ) {
+          replaceActiveRunStatusPending(false);
+          const nextSubmission = takeNextQueuedSubmission(sessionId);
+          const currentSession = sessionRef.current;
+          if (nextSubmission && currentSession?.sessionId === sessionId) {
+            void runMessage(
+              currentSession,
+              nextSubmission.input,
+              nextSubmission,
+            );
+          }
+        }
+      }
+    } catch {
+      // Keep last successful snapshot until the next reconcile or poll.
+    }
+  }, [readSessionStateParts, reloadA2ui, reportReadErrors]);
+  reconcileSessionStateRef.current = reconcileSessionState;
+
   const shouldPollData = Boolean(
     session?.sessionId
     && (
@@ -1062,59 +1142,42 @@ export function ChatRuntimeWindow({
   );
 
   useEffect(() => {
-    if (!session?.sessionId || !shouldPollData) return;
-    const intervalId = window.setInterval(async () => {
-      if (!session?.sessionId || deletingTurnRef.current) return;
-      const readEpoch = presentationRefreshEpochRef.current;
-      try {
-        const { nextMessages, nextAguiEvents, nextProtocolEvents, nextActiveRun, nextUserInputRequests, nextHistory, errors, healthNotice, healthyProtocolEvents } =
-          await readSessionStateParts(session.sessionId);
-        if (activeSessionCodeRef.current !== session.sessionId || readEpoch !== presentationRefreshEpochRef.current) return;
-        reportReadErrors(session.sessionId, errors);
-        if (!sendingRef.current && nextMessages !== undefined) {
-          setMessages(nextMessages);
-          if (nextHistory) { setHistorySnapshot(nextHistory); setHistoryCursor(nextHistory.nextCursor); }
-        }
-        if (healthyProtocolEvents !== undefined) {
-          setLiveAguiEvents((current) => removeRecoveredReadHealth(current, session.sessionId, healthyProtocolEvents));
-        }
-        if (nextAguiEvents !== undefined) setAguiEvents(nextAguiEvents);
-        if (nextProtocolEvents !== undefined) setProtocolEvents(nextProtocolEvents);
-        else if (healthNotice) setProtocolEvents((current) => [
-          ...current.filter((event) => !(event.type === "CUSTOM" && event.name === "agent.presentation.incomplete")),
-          healthNotice,
-        ]);
-        if (nextUserInputRequests !== undefined) {
-          setUserInputRequests(nextUserInputRequests);
-          setUserInputRequest(nextUserInputRequests.find((request) => request.status === "Pending") ?? null);
-        }
-        if (nextActiveRun !== undefined) {
-          replaceRemoteActiveRun(nextActiveRun);
-          if (nextActiveRun) {
-            replaceActiveRunStatusPending(false);
-          } else if (
-            activeRunStatusPendingRef.current
-            && !sendingRef.current
-          ) {
-            replaceActiveRunStatusPending(false);
-            const nextSubmission = takeNextQueuedSubmission(
-              session.sessionId,
-            );
-            if (nextSubmission) {
-              void runMessage(
-                session,
-                nextSubmission.input,
-                nextSubmission,
-              );
-            }
-          }
-        }
-      } catch {
-        // Keep last successful snapshot until the next poll.
-      }
+    const sessionId = session?.sessionId;
+    if (!sessionId || !shouldPollData) return;
+    const reconciler = createSessionChangeReconciler({
+      debounceMs: 0,
+      reconcile: () => reconcileSessionStateRef.current?.(sessionId),
+    });
+    const intervalId = window.setInterval(() => {
+      reconciler.reconcileNow();
     }, 1000);
-    return () => window.clearInterval(intervalId);
-  }, [activeAdapter, aguiEnabled, protocolReplayEnabled, readSessionStateParts, reportReadErrors, session?.sessionId, shouldPollData, userInputRequest]);
+    return () => {
+      window.clearInterval(intervalId);
+      reconciler.dispose();
+    };
+  }, [session?.sessionId, shouldPollData]);
+
+  useEffect(() => {
+    const sessionId = session?.sessionId;
+    const subscribe = activeAdapter.subscribeSessionChanges;
+    if (!sessionId || !subscribe) return;
+    const reconciler = createSessionChangeReconciler({
+      reconcile: () => reconcileSessionStateRef.current?.(sessionId),
+    });
+    const unsubscribe = subscribe(sessionId, (event) => {
+      if (!shouldReconcileSessionChange(sessionId, event, {
+        sending: sendingRef.current,
+        completedRunKeys: completedRunKeysRef.current,
+      })) {
+        return;
+      }
+      reconciler.schedule();
+    });
+    return () => {
+      unsubscribe();
+      reconciler.dispose();
+    };
+  }, [activeAdapter, session?.sessionId]);
 
   useEffect(() => {
     const sessionId = session?.sessionId;

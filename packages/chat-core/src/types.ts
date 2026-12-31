@@ -560,6 +560,19 @@ export interface ChatAdapterCapabilities {
   supportsUserInputRequests?: boolean;
 }
 
+export type ChatSessionChangeKind =
+  | "metadata_changed"
+  | "run_started"
+  | "run_finished"
+  | "history_changed"
+  | "resync";
+
+export interface ChatSessionChangeEvent {
+  sessionId: string;
+  kind?: ChatSessionChangeKind;
+  runId?: string | null;
+}
+
 export interface ChatAdapter {
   loadA2uiState?: (sessionId: string, signal?: AbortSignal) => Promise<ChatA2uiState>;
   sendA2uiActionStream?: (session: ChatSession, input: ChatA2uiActionInput, handlers?: ChatStreamHandlers, signal?: AbortSignal) => Promise<ChatSendResult>;
@@ -619,6 +632,15 @@ export interface ChatAdapter {
     input: ChatAttachmentUploadInput,
     signal?: AbortSignal,
   ) => Promise<ChatMessageAttachment>;
+  /**
+   * Optional push notification for out-of-band session changes (background runs,
+   * other clients, reconnects). Invoking `onChange` triggers a non-destructive
+   * history/active-run reconciliation without remounting the window.
+   */
+  subscribeSessionChanges?: (
+    sessionId: string,
+    onChange: (event?: ChatSessionChangeEvent) => void,
+  ) => () => void;
   /** Abort detaches this transport observer. Only stopRun cancels a host-owned run. */
   streamMessage: (
     session: ChatSession,

@@ -61,6 +61,9 @@ import {
   isRecentPendingUserTurn,
   isSteerQueueFallbackCode,
   openAguiProtocolRunCodes,
+  createSessionChangeReconciler,
+  isIdleHistoryUnchanged,
+  shouldReconcileSessionChange,
 } from "@personai/agent-ui-chat-core";
 import {
   computed,
@@ -838,63 +841,111 @@ const shouldPollRuntime = computed(() =>
   ),
 );
 
+async function reconcileSessionState(sessionId: string) {
+  if (deletingTurn.value || activeSessionCodeRef.value !== sessionId) return;
+  const readEpoch = historyMutationEpoch;
+  const [dataResult, queriedActiveRunResult] = await Promise.all([
+    readPresentation(sessionId, undefined).then(
+      ([nextMessages, nextAguiEvents, nextProtocolEvents, nextUserInputRequests, nextHistory]) => ({
+        nextHistory,
+        kind: "success" as const,
+        nextAguiEvents,
+        nextMessages,
+        nextProtocolEvents,
+        nextUserInputRequests,
+      }),
+      () => ({ kind: "failure" as const }),
+    ),
+    queryActiveRunSnapshot(sessionId),
+  ]);
+  const activeRunResult = dataResult.kind === "success" && dataResult.nextHistory
+    ? { kind: "success" as const, activeRun: historyActiveRun(dataResult.nextHistory) }
+    : queriedActiveRunResult;
+  if (activeSessionCodeRef.value !== sessionId || readEpoch !== historyMutationEpoch) return;
+  let protocolSnapshot = protocolEvents.value;
+  if (dataResult.kind === "success") {
+    const previousHistory = historySnapshot.value;
+    const nextHistory = dataResult.nextHistory;
+    const resolvedActiveRun = activeRunResult.kind === "success" ? activeRunResult.activeRun : null;
+    const idleUnchanged = Boolean(
+      nextHistory && isIdleHistoryUnchanged(previousHistory, nextHistory, resolvedActiveRun),
+    );
+    if (!idleUnchanged && !sending.value) {
+      messages.value = preserveSteerInterrupted(messages.value, dataResult.nextMessages);
+      acceptHistory(nextHistory);
+      if (nextHistory && previousHistory && nextHistory.version !== previousHistory.version) {
+        void reloadA2ui().catch(() => {});
+      }
+    }
+    aguiEvents.value = dataResult.nextAguiEvents;
+    protocolEvents.value = dataResult.nextProtocolEvents;
+    if (!idleUnchanged) {
+      userInputRequests.value = dataResult.nextUserInputRequests;
+      userInputRequest.value = dataResult.nextUserInputRequests.find(
+        (request) => request.status === "Pending",
+      ) ?? null;
+    }
+    protocolSnapshot = dataResult.nextProtocolEvents;
+  }
+  if (activeRunResult.kind === "success") {
+    acceptActiveRunSnapshot(
+      activeRunResult.activeRun,
+      sessionId,
+      protocolSnapshot,
+    );
+  } else if (activeRunResult.kind === "failure") {
+    markActiveRunStatusPending(sessionId);
+    releasePendingProtocolTerminal(sessionId, protocolSnapshot);
+  } else {
+    releasePendingProtocolTerminal(sessionId, protocolSnapshot);
+  }
+}
+
 watch(
   [() => session.value?.sessionId, shouldPollRuntime],
   (_, __, onCleanup) => {
     const sessionId = session.value?.sessionId;
     if (!sessionId || !shouldPollRuntime.value) return;
-    let refreshing = false;
-    const intervalId = window.setInterval(async () => {
-      if (deletingTurn.value || refreshing || activeSessionCodeRef.value !== sessionId) return;
-      refreshing = true;
-      const readEpoch = historyMutationEpoch;
-      const [dataResult, queriedActiveRunResult] = await Promise.all([
-        readPresentation(sessionId, undefined).then(
-          ([nextMessages, nextAguiEvents, nextProtocolEvents, nextUserInputRequests, nextHistory]) => ({
-          nextHistory,
-            kind: "success" as const,
-            nextAguiEvents,
-            nextMessages,
-            nextProtocolEvents,
-            nextUserInputRequests,
-          }),
-          () => ({ kind: "failure" as const }),
-        ),
-        queryActiveRunSnapshot(sessionId),
-      ]);
-      const activeRunResult = dataResult.kind === "success" && dataResult.nextHistory
-        ? { kind: "success" as const, activeRun: historyActiveRun(dataResult.nextHistory) }
-        : queriedActiveRunResult;
-      if (activeSessionCodeRef.value === sessionId && readEpoch === historyMutationEpoch) {
-        let protocolSnapshot = protocolEvents.value;
-        if (dataResult.kind === "success") {
-          if (!sending.value) { messages.value = preserveSteerInterrupted(messages.value, dataResult.nextMessages); acceptHistory(dataResult.nextHistory); }
-          aguiEvents.value = dataResult.nextAguiEvents;
-          protocolEvents.value = dataResult.nextProtocolEvents;
-          userInputRequests.value = dataResult.nextUserInputRequests;
-          userInputRequest.value = dataResult.nextUserInputRequests.find(
-            (request) => request.status === "Pending",
-          ) ?? null;
-          protocolSnapshot = dataResult.nextProtocolEvents;
-        }
-        if (activeRunResult.kind === "success") {
-          acceptActiveRunSnapshot(
-            activeRunResult.activeRun,
-            sessionId,
-            protocolSnapshot,
-          );
-        } else if (activeRunResult.kind === "failure") {
-          markActiveRunStatusPending(sessionId);
-          releasePendingProtocolTerminal(sessionId, protocolSnapshot);
-        } else {
-          releasePendingProtocolTerminal(sessionId, protocolSnapshot);
-        }
-      }
-      refreshing = false;
+    const reconciler = createSessionChangeReconciler({
+      debounceMs: 0,
+      reconcile: () => reconcileSessionState(sessionId),
+    });
+    const intervalId = window.setInterval(() => {
+      reconciler.reconcileNow();
     }, 1000);
 
     onCleanup(() => {
       window.clearInterval(intervalId);
+      reconciler.dispose();
+    });
+  },
+  { immediate: true },
+);
+
+watch(
+  [() => session.value?.sessionId, () => activeAdapter.value],
+  ([sessionId, adapter], _, onCleanup) => {
+    const subscribe = adapter.subscribeSessionChanges;
+    if (!sessionId || !subscribe) return;
+    const reconciler = createSessionChangeReconciler({
+      reconcile: () => reconcileSessionState(sessionId),
+    });
+    const unsubscribe = subscribe(sessionId, (event) => {
+      if (
+        event?.kind === "run_finished"
+        && event.runId
+        && terminalHandledRunCodesRef.has(event.runId)
+      ) {
+        return;
+      }
+      if (!shouldReconcileSessionChange(sessionId, event, { sending: sending.value })) {
+        return;
+      }
+      reconciler.schedule();
+    });
+    onCleanup(() => {
+      unsubscribe();
+      reconciler.dispose();
     });
   },
   { immediate: true },

@@ -73,6 +73,14 @@ const adapter: ChatAdapter = {
 
 仅在后端支持对应操作时，才声明 `supportsActiveRun`、`supportsSteer`、`supportsStop` 等能力并实现 `getActiveRun`、`steerMessage`、`stopRun`。停止运行必须由宿主 adapter 调用后端控制接口；断开流只代表停止接收事件。
 
+## 外部会话变更对账（`subscribeSessionChanges`）
+
+自 `1.0.0-preview.61` 起，`ChatAdapter` 提供可选方法 `subscribeSessionChanges(sessionId, onChange)`，用于在会话被后台任务、其他客户端或重连唤醒时触发无损对账（不闪烁 loading、不重置滚动位置与输入草稿、保留空闲时已展开的历史分页）：
+
+- `ChatSessionChangeEvent`：`{ sessionId: string; kind?: "metadata_changed" | "run_started" | "run_finished" | "history_changed" | "resync"; runId?: string | null }`。
+- `ChatRuntimeWindow` 与 `chat-vue`、`chat-react-native` 的 `useSessionChangeSync` 共用 `@personai/agent-ui-chat-core`（含 `/headless`）的 `shouldReconcileSessionChange`、`isIdleHistoryUnchanged` 与 `createSessionChangeReconciler`（80ms 防抖、单飞并发合并、最多补跑一次尾随对账）。
+- 收到事件后会忽略 `metadata_changed`、本地流式期间（`sending`）以及本地刚收尾的 `run_finished` 自回声；一旦对账发现活动运行，立即切入现有 1s 轮询直到结束。
+
 ## 交付文件
 
 完成的助手消息可在 `ChatMessage.artifacts` 上携带 `version: "v1"` 的扁平文件列表。宿主已完成合并、去重和按客户端解析动作；组件不会看到文件路径或 `source`。`ChatRuntimeWindow` 与 `ChatPanel` 在 Markdown 正文之后、消息操作行之前渲染 `ChatArtifacts`：

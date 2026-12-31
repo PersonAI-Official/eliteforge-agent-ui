@@ -43,6 +43,10 @@ const adapter = createMockChatAdapter();
 
 只有后端确实支持时，才声明 `supportsActiveRun`、`supportsSteer`、`supportsStop` 等能力，并实现 `getActiveRun`、`steerMessage`、`stopRun`。停止后端运行需要 adapter 调用对应控制接口；断开事件流只表示停止接收事件。
 
+## 外部会话变更对账（`subscribeSessionChanges`）
+
+自 `1.0.0-preview.61` 起，`ChatAdapter` 提供可选方法 `subscribeSessionChanges(sessionId, onChange)`，与 React `ChatRuntimeWindow` 及 RN `useSessionChangeSync` 共用 `@personai/agent-ui-chat-core` 的 `shouldReconcileSessionChange`、`isIdleHistoryUnchanged` 与 `createSessionChangeReconciler`（80ms 防抖、单飞合并、空闲无变化保留已加载的早期历史分页、过滤 `metadata_changed` / 本地 `sending` / 已收尾 `run_finished` 自回声）。
+
 ## 运行中插话（steer）与时间线
 
 `ChatRuntimeWindow` 的 steer 行为与 React 基线一致，`1.0.0-preview.55` 起完整提供以下语义：
