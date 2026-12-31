@@ -348,9 +348,9 @@ function renderBlocks(
         );
       case "list":
         return (
-          <View key={key} style={{ marginBottom: 8, gap: 4 }}>
+          <View key={key} style={{ alignSelf: "stretch", marginBottom: 8, gap: 4 }}>
             {block.items.map((item, itemIndex) => (
-              <View key={`${key}-${itemIndex}`} style={{ flexDirection: "row", gap: 6 }}>
+              <View key={`${key}-${itemIndex}`} style={{ flexDirection: "row", gap: 6, width: "100%" }}>
                 <Text style={[textStyle, { color: theme.mutedTextColor, minWidth: block.ordered ? 20 : 12 }]}>
                   {block.ordered ? `${itemIndex + 1}.` : "•"}
                 </Text>
@@ -408,6 +408,7 @@ function renderBlocks(
           <View
             key={key}
             style={{
+              alignSelf: "stretch",
               height: 1,
               backgroundColor: theme.borderColor,
               marginVertical: 10,
@@ -429,14 +430,12 @@ function renderBlocks(
           rowKey: string,
           header: boolean,
         ) => (
-          <View key={rowKey} style={{ flexDirection: "row" }}>
+          <View key={rowKey} style={{ flexDirection: "row", width: "100%" }}>
             {Array.from({ length: columns }, (_, cellIndex) => (
               <View
                 key={`${rowKey}-${cellIndex}`}
                 style={{
-                  flexGrow: 1,
-                  flexShrink: 1,
-                  flexBasis: 0,
+                  flex: 1,
                   minWidth: 0,
                   paddingHorizontal: 6,
                   paddingVertical: 5,
@@ -464,6 +463,8 @@ function renderBlocks(
           <View
             key={key}
             style={{
+              alignSelf: "stretch",
+              width: "100%",
               marginBottom: 10,
               borderColor: theme.borderColor,
               borderRadius: Math.min(theme.borderRadius, 8),
@@ -512,5 +513,5 @@ export function Markdown({ content, theme: themeOverride, style }: MarkdownProps
   }, [content]);
 
   if (!blocks.length) return null;
-  return <View style={style}>{renderBlocks(blocks, theme, "md")}</View>;
+  return <View style={[{ alignSelf: "stretch" }, style]}>{renderBlocks(blocks, theme, "md")}</View>;
 }

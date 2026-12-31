@@ -8,6 +8,7 @@ import {
   defaultChatAnnotationLabels,
   formatTime,
   messageActorName,
+  messageSenderIsHuman,
   parseArtifacts,
   parseAsyncTaskNotice,
   type ChatA2uiActionHandler,
@@ -62,6 +63,12 @@ const USER_BUBBLE_PADDING_VERTICAL = 8;
 const USER_BUBBLE_FADE_OPACITIES = [
   0.06, 0.14, 0.24, 0.36, 0.48, 0.6, 0.72, 0.82, 0.9, 0.96, 1, 1,
 ];
+
+function hasBlockMarkdown(text: string): boolean {
+  return /(?:^|\n)\s*(?:[-*+]|\d+\.)\s+|(?:^|\n)\s*(?:```|~~~)|(?:^|\n)\s*(?:---+|\*\*\*+|___+)\s*(?:\n|$)|\n\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+/.test(
+    text,
+  );
+}
 
 function messageBody(message: ChatMessage): string {
   const response = message.interactionResponse;
@@ -310,7 +317,7 @@ export function MessageBubble({
         style,
       ]}
     >
-      {showIdentity && !processMessage ? (
+      {showIdentity && (!processMessage || (user && !messageSenderIsHuman(message))) ? (
         <Text style={[chatMetaTextStyle(theme), { marginBottom: 2 }]}>
           {`${actorName} · ${formatTime(message.createdAt)}`}
         </Text>
@@ -464,9 +471,11 @@ export function MessageBubble({
           )
         ) : (() => {
           const plainProcessBubble = !isSystemNotice && processMessage;
+          const stretchBubble = plainProcessBubble || hasBlockMarkdown(body);
           return (
           <View
             style={{
+              alignSelf: stretchBubble ? "stretch" : undefined,
               backgroundColor: plainProcessBubble
                 ? "transparent"
                 : isSystemNotice
@@ -478,6 +487,7 @@ export function MessageBubble({
               maxWidth: plainProcessBubble ? "100%" : "92%",
               paddingHorizontal: plainProcessBubble ? 0 : 12,
               paddingVertical: plainProcessBubble ? 0 : 8,
+              width: plainProcessBubble ? "100%" : stretchBubble ? "92%" : undefined,
             }}
           >
             <Markdown content={body} theme={theme} />

@@ -145,6 +145,8 @@ Finished context-compaction notices can expand block details supplied through `H
 
 `1.0.0-preview.62` 中，`chat-core`（根入口与 `/headless`）导出 `USER_MESSAGE_MAX_WIDTH`（`420`）、`USER_MESSAGE_COLLAPSED_MAX_HEIGHT`（`140`）与 `USER_MESSAGE_FADE_HEIGHT`（`36`），统一三端用户消息气泡的最大宽度与截断阈值：React / Vue 移除 `.ef-chat__message-entry--user > .ef-chat__message` 上覆盖 `min(420px, 100%)` 的 `max-width: 100%`，并仅在测量高度实际超过 `140px` 时挂载折叠态、底部 `36px` 渐变遮罩与点击展开；React Native `MessageBubble` 将 `maxWidth` 上限收束为 `Math.min(420, Math.round(containerWidth * 0.85))`（首次布局前兜底 `"85%"`），移除 `numberOfLines={4}`，改为按实际高度判定溢出，仅在溢出折叠时渲染 `36px` 渐变遮罩并启用 `Pressable` 点击展开。
 
+`1.0.0-preview.63` 中，`chat-core`（根入口与 `/headless`）的 `buildAguiRunNotices` 在后续出现 `RUN_STARTED` 时清空先前的 `runError` / `runStopped` 并重置 `terminal = false`（在 `RUN_FINISHED` 时清空先前的 `runError` / `runStopped`），同时新增导出 `buildWorkRailRunNotices`，React / Vue / React Native 工作轨按最新 segment 计算终态运行通知并保留整轮的压缩、MCP 警告与回放不完整提示；此外 React / Vue 仅对非用户过程消息应用 `.ef-chat__message--process`（与 `.ef-chat__message-entry--process`），三端工作轨内的非人类用户消息（如自动恢复提示）保留用户气泡样式并显示身份头部（Bot 图标与发送方名称）。
+
 ## License
 
 <p>

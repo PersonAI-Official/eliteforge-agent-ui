@@ -49,6 +49,8 @@ defineSlots<{
 
 const isSystemNotice = computed(() => props.message.provenance?.sender.kind.toUpperCase() === "SYSTEM");
 const isUser = computed(() => props.message.role === "USER" && !isSystemNotice.value);
+const plainProcessMessage = computed(() => props.processMessage && !isUser.value);
+const showHeader = computed(() => !props.hideMessageIdentity && (!props.processMessage || (isUser.value && !messageSenderIsHuman(props.message))));
 const missingCitations = computed(() =>
   isUser.value || !props.showAnnotationCitations
     ? []
@@ -220,17 +222,17 @@ function handleArtifactPreview(item: ChatArtifactItem) {
     </div>
   </div>
   <InteractionReceipt v-else-if="isUser && message.interactionResponse" :message="message" :actor-name="actorName" :hide-message-identity="hideMessageIdentity" />
-  <div v-else :class="cx('ef-chat__message-entry', isUser && 'ef-chat__message-entry--user', processMessage && 'ef-chat__message-entry--process')">
+  <div v-else :class="cx('ef-chat__message-entry', isUser && 'ef-chat__message-entry--user', plainProcessMessage && 'ef-chat__message-entry--process')">
   <article
     ref="userMessageRef"
-    :class="cx('ef-chat__message', isUser && 'ef-chat__message--user', canToggleUserMessage && (userMessageExpanded ? 'ef-chat__message--expanded' : 'ef-chat__message--collapsed'), isSystemNotice && 'ef-chat__message--system', processMessage && 'ef-chat__message--process')"
+    :class="cx('ef-chat__message', isUser && 'ef-chat__message--user', canToggleUserMessage && (userMessageExpanded ? 'ef-chat__message--expanded' : 'ef-chat__message--collapsed'), isSystemNotice && 'ef-chat__message--system', plainProcessMessage && 'ef-chat__message--process')"
     :data-message-id="props.message.messageId"
     data-theme-anchor="chat-message" :data-theme-part="isSystemNotice ? 'chat-message-system' : isUser ? 'chat-message-user' : 'chat-message-assistant'"
     :data-streaming="isStreaming ? 'true' : undefined"
     :data-steer-interrupted="!isUser && !isSystemNotice && message.interruptedBySteer ? 'true' : undefined"
     @click="handleUserMessageClick"
   >
-    <div v-if="!processMessage && !hideMessageIdentity" class="ef-chat__message-header">
+    <div v-if="showHeader" class="ef-chat__message-header">
       <div class="ef-chat__message-actor">
         <img v-if="messageSenderAvatar(message)" :src="messageSenderAvatar(message)" alt="" width="16" height="16" />
         <UserRound v-else-if="messageSenderIsHuman(message)" :size="16" />

@@ -53,7 +53,7 @@ import {
   aguiWorkElapsedMilliseconds,
   aguiReasoningEffort,
   buildAguiUserWorkCards,
-  buildAguiRunNotices,
+  buildWorkRailRunNotices,
   buildTranscriptPresentation,
   buildTranscriptWorkTimeline,
   workTimelineElapsedMilliseconds,
@@ -658,6 +658,8 @@ function ChatBubble({
 }) {
   const isSystemNotice = message.provenance?.sender.kind.toUpperCase() === "SYSTEM";
   const isUser = message.role === "USER" && !isSystemNotice;
+  const plainProcessMessage = processMessage && !isUser;
+  const showHeader = !hideMessageIdentity && (!processMessage || (isUser && !messageSenderIsHuman(message)));
   const isCollapsibleUserMessage = isUser && !message.interactionResponse;
   const userMessageRef = useRef<HTMLElement>(null);
   const [userMessageOverflow, setUserMessageOverflow] = useState(false);
@@ -707,12 +709,12 @@ function ChatBubble({
       className={cx(
         "ef-chat__message-entry",
         isUser && "ef-chat__message-entry--user",
-        processMessage && "ef-chat__message-entry--process",
+        processMessage && !isUser && "ef-chat__message-entry--process",
       )}
     >
       <article
         ref={isCollapsibleUserMessage ? userMessageRef : undefined}
-        className={cx("ef-chat__message", isUser && "ef-chat__message--user", canToggleUserMessage && (userMessageExpanded ? "ef-chat__message--expanded" : "ef-chat__message--collapsed"), isSystemNotice && "ef-chat__message--system", processMessage && "ef-chat__message--process")}
+        className={cx("ef-chat__message", isUser && "ef-chat__message--user", canToggleUserMessage && (userMessageExpanded ? "ef-chat__message--expanded" : "ef-chat__message--collapsed"), isSystemNotice && "ef-chat__message--system", plainProcessMessage && "ef-chat__message--process")}
         data-message-id={message.messageId}
         data-theme-anchor="chat-message"
         data-theme-part={isSystemNotice ? "chat-message-system" : isUser ? "chat-message-user" : "chat-message-assistant"}
@@ -725,7 +727,7 @@ function ChatBubble({
           setUserMessageExpanded((expanded) => !expanded);
         } : undefined}
       >
-        {!processMessage && !hideMessageIdentity ? <div className="ef-chat__message-header">
+        {showHeader ? <div className="ef-chat__message-header">
           <div className="ef-chat__message-actor">
             {senderAvatar ? <img src={senderAvatar} alt="" width={16} height={16} /> : messageSenderIsHuman(message) ? <UserRound size={16} /> : <Bot size={16} />}
             <span data-interaction-response-sender={message.interactionResponse ? message.provenance?.sender.kind : undefined}>{actorName}</span>
@@ -1416,14 +1418,16 @@ function AguiRunWorkRail({
   showReasoningCards?: boolean;
   locale?: string;
 }) {
-  const notices = useMemo(() => {
-    const notices = buildAguiRunNotices(events);
-    const error = timeline?.messages.find(message => historyRunFailure(message.history?.run) && !events.some(event =>
-      isAguiCancellationEvent(event) && historyEventRunId(event) === message.runId))?.history?.run?.error;
-    if (error && !notices.some(notice => notice.kind === "runError" && notice.code !== "AGENT_AGUI_REPLAY_INCOMPLETE"))
-      notices.push({ kind: "runError", code: "HISTORY_RUN_ERROR", message: error });
-    return notices;
-  }, [events, timeline]);
+  const latestSegment = timeline?.segments?.at(-1);
+  const notices = useMemo(
+    () =>
+      buildWorkRailRunNotices(events, {
+        messages: timeline?.messages,
+        latestEvents: latestSegment?.events,
+        latestMessages: latestSegment?.messages,
+      }),
+    [events, timeline, latestSegment],
+  );
   const userCards = useMemo<AguiUserWorkCard[]>(() => buildAguiUserWorkCards(events)
     .filter(card => showReasoningCards || card.kind !== "reasoning"), [events, showReasoningCards]);
   const visibleTimelineItems = useMemo(() => timeline?.items.filter(item => showReasoningCards || item.kind !== "reasoning") ?? [], [timeline, showReasoningCards]);
@@ -1511,9 +1515,10 @@ function AguiRunWorkRail({
     return <section className="ef-chat__rail" aria-label={labels.ariaLabel}><AguiRunStatus notices={notices} labels={labels} renderRunNoticeExtra={renderRunNoticeExtra} /></section>;
   }
   const hasDetails = (timeline ? visibleTimelineItems.length > 0 : orderedWorkItems.length > 0) || debugEvents.length > 0;
-  const historyFailure = !timeline?.events.length && timeline?.messages.some(message => message.history?.run?.status === "Failed");
+  const latestMessages = latestSegment?.messages ?? timeline?.messages;
+  const historyFailure = !timeline?.events.length && latestMessages?.some(message => message.history?.run?.status === "Failed");
   const historyInterrupted = !historyFailure && !timeline?.events.length
-    && timeline?.messages.some(message => message.history?.run?.status === "Interrupted");
+    && latestMessages?.some(message => message.history?.run?.status === "Interrupted");
   const historyStatusNotice = historyFailure ? historyLabels.statuses.Failed
     : historyInterrupted ? historyLabels.statuses.Interrupted : null;
   const presentationClosedWithoutOutcome = !displayedTerminalSummary && events.some(isAguiPresentationFailureEvent);

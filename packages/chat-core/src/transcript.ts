@@ -5,7 +5,7 @@ import {
   reasoningLastSentence,
   truncateLabel,
 } from "./display";
-import { CONTEXT_COMPACTION_STEP, historyEventRunId, type SessionHistory } from "./history";
+import { CONTEXT_COMPACTION_STEP, historyEventRunId, historyRunFailure, type SessionHistory } from "./history";
 import { isChatCancellationError } from "./errorPresentation";
 import { metadataRecordWith } from "./eventMetadata";
 import { parseChatRunDiagnostic } from "./runDiagnostic";
@@ -127,9 +127,19 @@ export function buildAguiRunNotices(events: TranscriptAguiEvent[]): AguiRunNotic
         }
       }
     }
+    if (type === "RUN_STARTED") {
+      // A resumed execution supersedes prior run outcomes in the same rail.
+      error = undefined;
+      stopped = undefined;
+      terminal = false;
+    }
     const presentationFailure = isAguiPresentationFailureEvent(event);
     presentationIncomplete ||= presentationFailure;
     if (isAguiExecutionTerminalEvent(event)) terminal = true;
+    if (type === "RUN_FINISHED") {
+      error = undefined;
+      stopped = undefined;
+    }
     if (type === "RUN_ERROR" && !presentationFailure) {
       const code = "code" in event && typeof event.code === "string" ? event.code : "";
       const message = "message" in event && typeof event.message === "string" ? event.message : "";
@@ -154,6 +164,67 @@ export function buildAguiRunNotices(events: TranscriptAguiEvent[]): AguiRunNotic
   }
   const presentationNotice: AguiRunNotice = { kind: "runError", code: "AGENT_AGUI_REPLAY_INCOMPLETE", message: "" };
   return [...(compaction ? [compaction] : []), ...warnings.values(), ...(error ? [error] : stopped ? [stopped] : []), ...(presentationIncomplete ? [presentationNotice] : [])];
+}
+
+/** Build notices for a work rail, scoping run outcomes to the latest segment after a resume. */
+export function buildWorkRailRunNotices(
+  events: TranscriptAguiEvent[],
+  options?: {
+    messages?: ChatMessage[];
+    latestEvents?: TranscriptAguiEvent[];
+    latestMessages?: ChatMessage[];
+  },
+): AguiRunNotice[] {
+  const hasScopedLatest = options?.latestEvents !== undefined || options?.latestMessages !== undefined;
+  const baseNotices = buildAguiRunNotices(events);
+  const notices = hasScopedLatest
+    ? [
+        ...baseNotices.filter(
+          (notice) => notice.kind !== "runError" && notice.kind !== "runStopped",
+        ),
+        ...buildAguiRunNotices(options?.latestEvents ?? []).filter(
+          (notice) =>
+            (notice.kind === "runError" || notice.kind === "runStopped") &&
+            notice.code !== "AGENT_AGUI_REPLAY_INCOMPLETE",
+        ),
+        ...baseNotices.filter(
+          (notice) => notice.kind === "runError" && notice.code === "AGENT_AGUI_REPLAY_INCOMPLETE",
+        ),
+      ]
+    : baseNotices;
+  const outcomeEvents = options?.latestEvents ?? events;
+  const outcomeMessages = options?.latestMessages ?? options?.messages;
+  const failedMessage = outcomeMessages?.find(
+    (message) =>
+      historyRunFailure(message.history?.run) &&
+      !outcomeEvents.some(
+        (event) => isAguiCancellationEvent(event) && historyEventRunId(event) === message.runId,
+      ),
+  );
+  const error = failedMessage?.history?.run?.error;
+  const latestLifecycle = [...outcomeEvents].reverse().find((event) => {
+    const type = aguiEventType(event).toUpperCase();
+    return type === "RUN_STARTED" || isAguiExecutionTerminalEvent(event);
+  });
+  const supersededByEvent = (() => {
+    if (!latestLifecycle) return false;
+    if (aguiEventType(latestLifecycle).toUpperCase() === "RUN_FINISHED") return true;
+    if (isAguiExecutionTerminalEvent(latestLifecycle)) return false;
+    const failedRunId = failedMessage?.history?.run?.id ?? failedMessage?.runId;
+    const latestRunId = historyEventRunId(latestLifecycle);
+    if (failedRunId && latestRunId && latestRunId !== failedRunId) return true;
+    const startedAt = aguiEventMillis(latestLifecycle);
+    const finishedAt = failedMessage?.history?.run?.finishedAtMs;
+    return startedAt != null && finishedAt != null && startedAt > finishedAt;
+  })();
+  if (
+    error &&
+    !supersededByEvent &&
+    !notices.some((notice) => notice.kind === "runError" && notice.code !== "AGENT_AGUI_REPLAY_INCOMPLETE")
+  ) {
+    notices.push({ kind: "runError", code: "HISTORY_RUN_ERROR", message: error });
+  }
+  return notices;
 }
 
 export interface ReasoningWorkCard {

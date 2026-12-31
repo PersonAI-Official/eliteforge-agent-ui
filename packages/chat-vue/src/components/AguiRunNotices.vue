@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { CheckCircle2, CircleAlert, LoaderCircle, Square } from "lucide-vue-next";
 import { computed } from "vue";
-import { buildAguiRunNotices, chatErrorPresentation, compactionBlockLabel, historyEventRunId, historyRunFailure, isAguiCancellationEvent, type ChatMessage, type ChatWorkRailLabels, type TranscriptAguiEvent } from "@personai/agent-ui-chat-core";
-const props = defineProps<{ events: TranscriptAguiEvent[]; messages?: ChatMessage[]; labels: ChatWorkRailLabels }>();
+import { buildWorkRailRunNotices, chatErrorPresentation, compactionBlockLabel, type ChatMessage, type ChatWorkRailLabels, type TranscriptAguiEvent } from "@personai/agent-ui-chat-core";
+const props = defineProps<{ events: TranscriptAguiEvent[]; messages?: ChatMessage[]; latestEvents?: TranscriptAguiEvent[]; latestMessages?: ChatMessage[]; labels: ChatWorkRailLabels }>();
 const notices = computed(() => {
-  const notices = buildAguiRunNotices(props.events);
-  const error = props.messages?.find(message => historyRunFailure(message.history?.run) && !props.events.some(event =>
-    isAguiCancellationEvent(event) && historyEventRunId(event) === message.runId))?.history?.run?.error;
-  if (error && !notices.some(notice => notice.kind === "runError" && notice.code !== "AGENT_AGUI_REPLAY_INCOMPLETE"))
-    notices.push({ kind: "runError", code: "HISTORY_RUN_ERROR", message: error });
+  const notices = buildWorkRailRunNotices(props.events, {
+    messages: props.messages,
+    latestEvents: props.latestEvents,
+    latestMessages: props.latestMessages,
+  });
   const copy = props.labels.notices;
   return notices.map(notice => {
     let title = "", detail = "", hint = "", failed = false, pending = false;

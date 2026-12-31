@@ -113,7 +113,8 @@ const duration = computed(() => formatAguiDuration(elapsed.value));
 const summary = computed(() => terminalEvent.value ? labels.value.workedFor(duration.value) : waiting.value ? `${labels.value.waitingForAnswer ?? "Waiting for your answer"} · ${duration.value}` : labels.value.workingFor(duration.value));
 const historyStatusNotice = computed(() => {
   if (props.timeline?.events.length) return null;
-  const runs = props.timeline?.messages.flatMap(message => message.history?.run ? [message.history.run] : []) ?? [];
+  const latestMessages = props.timeline?.segments?.at(-1)?.messages ?? props.timeline?.messages ?? [];
+  const runs = latestMessages.flatMap(message => message.history?.run ? [message.history.run] : []);
   const history = props.historyLabels ?? defaultHistoryLabels;
   if (runs.some(run => run.status === "Failed")) return { failed: true, label: history.statuses.Failed };
   if (runs.some(run => run.status === "Interrupted")) return { failed: false, label: history.statuses.Interrupted };
@@ -191,7 +192,7 @@ onBeforeUnmount(() => {
       :labels="labels"
       :locale="props.locale"
     />
-    <AguiRunNotices :events="props.events" :messages="props.timeline?.messages" :labels="labels" />
+    <AguiRunNotices :events="props.events" :messages="props.timeline?.messages" :latest-events="props.timeline?.segments?.at(-1)?.events" :latest-messages="props.timeline?.segments?.at(-1)?.messages" :labels="labels" />
     <div v-if="historyStatusNotice" class="ef-chat__run-notice" :class="{ 'ef-chat__run-notice--error': historyStatusNotice.failed }" :role="historyStatusNotice.failed ? 'alert' : 'status'">
       <CircleAlert v-if="historyStatusNotice.failed" :size="16" aria-hidden="true" />
       <CircleX v-else :size="16" aria-hidden="true" />

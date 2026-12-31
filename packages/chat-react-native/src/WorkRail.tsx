@@ -4,8 +4,8 @@ import {
   aguiEventRunId,
   aguiReasoningEffort,
   aguiWorkElapsedMilliseconds,
-  buildAguiRunNotices,
   buildAguiUserWorkCards,
+  buildWorkRailRunNotices,
   chatErrorPresentation,
   compactionBlockLabel,
   currentAguiTerminalEvent,
@@ -802,20 +802,16 @@ export function AguiRunWorkRail({
   theme?: Partial<ChatReactNativeTheme>;
 }): ReactNode {
   const theme = resolveChatTheme(themeOverride);
-  const notices = useMemo(() => {
-    const built = buildAguiRunNotices(events);
-    const error = timeline?.messages.find(
-      (message) =>
-        historyRunFailure(message.history?.run) &&
-        !events.some(
-          (event) => isAguiCancellationEvent(event) && historyEventRunId(event) === message.runId,
-        ),
-    )?.history?.run?.error;
-    if (error && !built.some((notice) => notice.kind === "runError" && notice.code !== "AGENT_AGUI_REPLAY_INCOMPLETE")) {
-      built.push({ kind: "runError", code: "HISTORY_RUN_ERROR", message: error });
-    }
-    return built;
-  }, [events, timeline]);
+  const latestSegment = timeline?.segments?.at(-1);
+  const notices = useMemo(
+    () =>
+      buildWorkRailRunNotices(events, {
+        messages: timeline?.messages,
+        latestEvents: latestSegment?.events,
+        latestMessages: latestSegment?.messages,
+      }),
+    [events, timeline, latestSegment],
+  );
 
   const userCards = useMemo<AguiUserWorkCard[]>(
     () => buildAguiUserWorkCards(events).filter((card) => showReasoningCards || card.kind !== "reasoning"),
@@ -914,9 +910,10 @@ export function AguiRunWorkRail({
   }
 
   const hasDetails = (timeline ? visibleTimelineItems.length > 0 : orderedWorkItems.length > 0) || debugEvents.length > 0;
-  const historyFailure = !timeline?.events.length && timeline?.messages.some((message) => message.history?.run?.status === "Failed");
+  const latestMessages = latestSegment?.messages ?? timeline?.messages;
+  const historyFailure = !timeline?.events.length && latestMessages?.some((message) => message.history?.run?.status === "Failed");
   const historyInterrupted =
-    !historyFailure && !timeline?.events.length && timeline?.messages.some((message) => message.history?.run?.status === "Interrupted");
+    !historyFailure && !timeline?.events.length && latestMessages?.some((message) => message.history?.run?.status === "Interrupted");
   const historyStatusNotice = historyFailure
     ? historyLabels.statuses.Failed
     : historyInterrupted
