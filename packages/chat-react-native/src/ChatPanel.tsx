@@ -56,6 +56,7 @@ export interface ChatPanelProps
       | "queueLabel"
       | "queuedLabel"
       | "queuedMessages"
+      | "queuedSteerDisabled"
       | "removeAttachmentLabel"
       | "removeQueuedLabel"
       | "renderAttachment"

@@ -135,6 +135,8 @@ Finished context-compaction notices can expand block details supplied through `H
 
 `1.0.0-preview.55` 起，`chat-core`（根入口与 `/headless`）导出平台无关的 `steerTimelineBoundary`，包含 `SteerBoundaryTracker` 及 `steerBoundaryTargets`、`isSteerBoundaryEvent`、`matchesSteerBoundaryEvent`、`acknowledgeSteerBoundary`、`confirmSteerBoundaryEvents`、`rollbackSteerBoundary`、`appendSteerBoundaryEvent`。Vue `ChatRuntimeWindow` 对齐 React 的运行中插话语义：点击 steer 立即插入乐观 USER 消息；`CLIENT_WORK_SEGMENT_*` 边界从点击时间开始、跟随被中断 attempt 的收尾帧，并在下一 attempt 首帧冻结；ACK 后以持久化消息替换乐观消息，同时保留 `previousToMessageId` 并重写边界事件；发送失败或中止时回滚边界与乐观消息。`ChatMessage.interruptedBySteer` 的转向提示与历史保留逻辑保持不变。`chat-react-native` 导出 headless hook `useSteerTimelineBoundary`（`beginSteerBoundary` / `advanceSteerBoundaryEvents` / `confirmSteerBoundary` / `rollbackSteerBoundaryEvents` / `clearSteerBoundary`），供不持有 transport/state 的 RN 宿主以同一语义维护 `CLIENT_WORK_SEGMENT_*` 边界；`MessageBubble` 的转向提示与 `MessageList` / `ChatPanel` 的工作轨继续消费这些数据。React Native 不内置 `ChatRuntimeWindow`；详见 `docs/integration-guide.md`、`docs/react-native.md` 与 `packages/chat-vue/README.md`。
 
+`1.0.0-preview.56` 中，`chat-react-native` 的 `Composer` 新增可选 `queuedSteerDisabled`（默认 `false`），独立控制排队消息“立即插话”按钮的禁用、无障碍状态与图标透明度，与 `composer-react` / `composer-vue` 对齐，`ChatPanel` 会转发该属性；`useSteerTimelineBoundary` 的 `rollbackSteerBoundaryEvents` 在完全回滚（`next.boundary === null`）时同时清空 begin 现场，使已回滚的边界不会被迟到的 ACK 重新建立。本版本已包含上一笔 rollback 修复。详见 `docs/react-native.md` 与 `packages/chat-react-native/README.md`。
+
 ## License
 
 <p>

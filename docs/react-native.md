@@ -27,9 +27,9 @@ RPC 客户端 / AG-UI 事件
 
 ```sh
 npm install --save-exact \
-  @personai/agent-ui-chat-react-native@1.0.0-preview.55 \
-  @personai/agent-ui-a2ui-react-native@1.0.0-preview.55 \
-  @personai/agent-ui-chat-core@1.0.0-preview.55
+  @personai/agent-ui-chat-react-native@1.0.0-preview.56 \
+  @personai/agent-ui-a2ui-react-native@1.0.0-preview.56 \
+  @personai/agent-ui-chat-core@1.0.0-preview.56
 ```
 
 `react`（>= 19.2）与 `react-native`（>= 0.70）由宿主提供，都是 peer dependency。两个 RN 包不导出样式入口，主题通过 JS token 传入，不涉及 CSS。
@@ -199,6 +199,7 @@ const theme = {
 
 - `composerHeader`、`footerAddon`、`renderAttachmentControl`、`renderAttachment`、`renderSuggestion`
 - 附件、队列消息、运行中 `steer` / `queue` 模式、`$`/`/` 建议、禁用原因
+- `queuedSteerDisabled`（默认 `false`）：独立禁用排队消息的“立即插话”按钮及其 disabled、`accessibilityState` 与图标透明度；不改变按钮出现条件，也不与 Composer 自身的 `steerDisabled` 混用，`ChatPanel` 会转发该属性，与 `composer-react` / `composer-vue` 对齐
 - `theme` 与逐槽位 `styles` 覆盖
 
 React Native 没有浏览器 `ClipboardEvent`/`DataTransfer`。宿主通过 `clipboard` 注入 `ComposerClipboardAdapter`，`Composer` 在附件按钮上提供长按粘贴（不单独占一个按钮）：
@@ -231,14 +232,14 @@ const clipboard = {
 
 自 `1.0.0-preview.55` 起，`@personai/agent-ui-chat-react-native` 导出 headless hook `useSteerTimelineBoundary`，以及 `BeginSteerBoundaryInput`、`ConfirmSteerBoundaryInput`、`RollbackSteerBoundaryInput`、`SteerTimelineBoundaryController` 类型。RN 包不持有 transport、消息列表、live AG-UI 事件、会话或请求取消状态，也没有内建聊天运行时；`ChatRuntimeWindow` 是 Web 端实现，不要复制到 RN。hook 只为当前屏幕维护 `SteerBoundaryTracker` 与 begin 现场引用，不是全局单例。
 
-宿主点击 `steer` 时立即把乐观 USER 消息插入 `messages`，调用 `beginSteerBoundary` 获取 `CLIENT_WORK_SEGMENT_END` / `CLIENT_WORK_SEGMENT_START` 两个事件并并入 `liveAguiEvents`；此后每个实时 AG-UI 事件经 `advanceSteerBoundaryEvents`，让边界跟随被中断 attempt 的收尾帧并在下一 attempt 第一帧冻结。ACK 后先把乐观消息替换为节点返回的持久化消息，再用 `confirmSteerBoundary` 重写边界事件（tracker 保留乐观 id 为 `previousToMessageId`，兼容在途更新）；失败/中止移除乐观消息并调用 `rollbackSteerBoundaryEvents`；切换会话或重置运行时调用 `clearSteerBoundary`。完整 TSX 伪代码见 [`packages/chat-react-native/README.md`](../packages/chat-react-native/README.md) 的“乐观插话与时间线边界”。
+宿主点击 `steer` 时立即把乐观 USER 消息插入 `messages`，调用 `beginSteerBoundary` 获取 `CLIENT_WORK_SEGMENT_END` / `CLIENT_WORK_SEGMENT_START` 两个事件并并入 `liveAguiEvents`；此后每个实时 AG-UI 事件经 `advanceSteerBoundaryEvents`，让边界跟随被中断 attempt 的收尾帧并在下一 attempt 第一帧冻结。ACK 后先把乐观消息替换为节点返回的持久化消息，再用 `confirmSteerBoundary` 重写边界事件（tracker 保留乐观 id 为 `previousToMessageId`，兼容在途更新）；失败/中止移除乐观消息并调用 `rollbackSteerBoundaryEvents`，完全回滚（`next.boundary === null`）时还会清空 begin 现场，迟到的 ACK 不会重建已回滚的边界；切换会话或重置运行时调用 `clearSteerBoundary`。完整 TSX 伪代码见 [`packages/chat-react-native/README.md`](../packages/chat-react-native/README.md) 的“乐观插话与时间线边界”。
 
 `SteerBoundaryTracker`、`steerBoundaryTargets`、`isSteerBoundaryEvent`、`matchesSteerBoundaryEvent`、`acknowledgeSteerBoundary`、`confirmSteerBoundaryEvents`、`rollbackSteerBoundary`、`appendSteerBoundaryEvent`、`createSteerWorkSegmentEvents` 由 `@personai/agent-ui-chat-core/headless` 导出。`MessageBubble` 已识别 `message.interruptedBySteer`（仅 assistant 片段显示“已根据插话转向”），`MessageList` / `ChatPanel` 的工作轨已识别 `CLIENT_WORK_SEGMENT_*` 边界事件；宿主把这些数据原样传给组件即可。
 
 ## 宿主对接要点
 
 - RPC 事件本身就是 AG-UI 事件：沿用 `chat-core/headless` 的 `buildTranscriptPresentation`、`buildAguiUserWorkCards`、`toolDisplayName` 等函数，不要另写一套事件名。
-- 乐观插话与时间线边界使用 `useSteerTimelineBoundary`（自 `1.0.0-preview.55` 起）：宿主插入乐观 USER 消息、`beginSteerBoundary` 并入 `CLIENT_WORK_SEGMENT_*` 事件、实时事件经 `advanceSteerBoundaryEvents`、ACK 替换消息并 `confirmSteerBoundary`、失败/中止 `rollbackSteerBoundaryEvents`、切换会话 `clearSteerBoundary`。辅助函数由 `@personai/agent-ui-chat-core/headless` 导出；`MessageBubble` / `MessageList` 已识别 `interruptedBySteer` 与边界事件。RN 不持有 transport/state，不要复制 `ChatRuntimeWindow`。
+- 乐观插话与时间线边界使用 `useSteerTimelineBoundary`（自 `1.0.0-preview.55` 起）：宿主插入乐观 USER 消息、`beginSteerBoundary` 并入 `CLIENT_WORK_SEGMENT_*` 事件、实时事件经 `advanceSteerBoundaryEvents`、ACK 替换消息并 `confirmSteerBoundary`、失败/中止 `rollbackSteerBoundaryEvents`（完全回滚会清空 begin 现场，避免迟到 ACK 重建边界）、切换会话 `clearSteerBoundary`。辅助函数由 `@personai/agent-ui-chat-core/headless` 导出；`MessageBubble` / `MessageList` 已识别 `interruptedBySteer` 与边界事件。RN 不持有 transport/state，不要复制 `ChatRuntimeWindow`。
 - 审批/问答答案优先使用 `nativeUserInputAnswer` / `nativeUserInputBatchAnswer`（`ChatUserInputAnswerInput`），保留 resume 载荷。
 - A2UI 快照持久化和增量应用使用 `ChatA2uiSession`（`chat-core/headless`），`MessageBubble` 与 `ApprovalCard` 会直接消费。
 - `ApprovalCard` 由 `createInteractionClient` + A2UI 交互组件渲染，因此批准/拒绝按钮、过期和状态文案与 Web 端一致；它不会额外包一层卡片，宿主应把它放进可随内容滚动的转录区域。

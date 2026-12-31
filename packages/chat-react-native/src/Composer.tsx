@@ -131,6 +131,8 @@ export interface ComposerProps {
   steerLabel?: string;
   queueDisabled?: boolean;
   steerDisabled?: boolean;
+  /** Disable the steer action on queued messages independently from composer steerDisabled. */
+  queuedSteerDisabled?: boolean;
   /** Extension slot above the input (mirrors web `composerHeader`). */
   composerHeader?: ReactNode;
   /** @deprecated Use `composerHeader`. */
@@ -231,6 +233,7 @@ export function Composer({
   steerLabel = "Steer",
   queueDisabled = false,
   steerDisabled = false,
+  queuedSteerDisabled = false,
   composerHeader,
   header,
   footerAddon,
@@ -370,11 +373,13 @@ export function Composer({
                 {onSteerQueuedMessage && sending ? (
                   <Pressable
                     accessibilityLabel={steerQueuedLabel}
+                    accessibilityState={{ disabled: queuedSteerDisabled }}
+                    disabled={queuedSteerDisabled}
                     hitSlop={6}
                     onPress={() => onSteerQueuedMessage(item.id)}
                     style={[iconStyle(theme), styles.iconButton]}
                   >
-                    <Text style={iconGlyph(theme)}>↗</Text>
+                    <Text style={[iconGlyph(theme), { opacity: queuedSteerDisabled ? 0.45 : 1 }]}>↗</Text>
                   </Pressable>
                 ) : null}
                 {onEditQueuedMessage ? (

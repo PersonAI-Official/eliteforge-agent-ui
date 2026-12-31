@@ -6,8 +6,8 @@
 
 ```sh
 npm install --save-exact \
-  @personai/agent-ui-chat-react-native@1.0.0-preview.55 \
-  @personai/agent-ui-chat-core@1.0.0-preview.55
+  @personai/agent-ui-chat-react-native@1.0.0-preview.56 \
+  @personai/agent-ui-chat-core@1.0.0-preview.56
 ```
 
 peer dependencies：`react`（>= 19.2）、`react-native`（>= 0.70）。不导出 CSS 入口。
@@ -72,7 +72,7 @@ import type { ChatMessage } from "@personai/agent-ui-chat-core/headless";
 2. 调用 `beginSteerBoundary({ previousUserMessageId, optimisticMessageId, expectedRunId, threadId, at, aguiEnabled, currentEvents })`；当 `aguiEnabled !== false` 且有上一条用户消息时，返回 `CLIENT_WORK_SEGMENT_END` / `CLIENT_WORK_SEGMENT_START` 两个事件（否则 `[]`），把返回事件追加到 live AG-UI 事件后按顺序传入 `MessageList` / `ChatPanel` 的 `liveAguiEvents`。
 3. 此后每个实时 AG-UI 事件都通过 `advanceSteerBoundaryEvents(current, event)` 合并；边界会在被中断 attempt 的收尾帧期间后移，并在下一 attempt 的第一帧冻结，保证快速到达的 `TEXT_MESSAGE_END` 仍留在旧分段。
 4. 收到 ACK 后，先把乐观消息替换为节点返回的持久化消息，再调用 `confirmSteerBoundary(current, { optimisticMessageId, confirmedMessageId, previousUserMessageId, threadId, fallbackAt })` 重写边界事件；tracker 会把乐观 id 保留为 `previousToMessageId`，兼容已经入队的更新。
-5. 发送失败或中止时，从 `messages` 移除乐观消息，并调用 `rollbackSteerBoundaryEvents(current, { previousUserMessageId, optimisticMessageId })` 移除对应边界事件。
+5. 发送失败或中止时，从 `messages` 移除乐观消息，并调用 `rollbackSteerBoundaryEvents(current, { previousUserMessageId, optimisticMessageId })` 移除对应边界事件；当完全回滚使 `next.boundary === null` 时，hook 还会清空 begin 现场，因此迟到的 ACK 不会重新建立已回滚的边界。
 6. 切换会话或重置运行状态时调用 `clearSteerBoundary()`。每个屏幕/会话使用自己的 hook 实例，不要做成全局单例。
 
 > 示例仅展示 steer 路径，普通发送/停止/历史加载等宿主逻辑按实际实现接入。
@@ -236,6 +236,7 @@ Hook 返回 `{ beginSteerBoundary, advanceSteerBoundaryEvents, confirmSteerBound
 - `renderAttachmentControl` / `renderAttachment` / `renderSuggestion`：替换附件按钮、附件卡片、建议行。
 - `pendingAttachments` / `onPickAttachment` / `onRemoveAttachment`：附件选择与移除由宿主实现。
 - `queuedMessages` 与编辑、删除、排序、引导回调。
+- `queuedSteerDisabled`（默认 `false`）：独立禁用排队消息的“立即插话”按钮，并同步其 disabled、`accessibilityState` 与图标透明度；不改变按钮出现条件，也不与 Composer 自身的 `steerDisabled` 混用。`ChatPanel` 会转发该属性，与 `composer-react` / `composer-vue` 对齐。
 - `clipboard` + `onPasteAttachment`：React Native 没有粘贴事件，宿主注入 `readFile()`；Composer 在附件按钮上提供长按粘贴，不单独占一个按钮。
 - `styles` 逐槽位覆盖，`theme` 复用 `ChatReactNativeTheme`。
 
