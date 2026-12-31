@@ -7,7 +7,12 @@ import { WorkTodoCard, WorkTodoSummaryButton } from "./WorkTodoList";
 import { hasPendingBatchItems } from "@personai/agent-ui-chat-core";
 import { chatAnnotationAnswerMessageIds, chatAnnotationsByMessage, chatAnnotationForHref, chatAnnotationTooltip, mountChatAnnotationSelection, mountChatAnnotationPreviews, openChatAnnotationEditor, defaultChatAnnotationLabels, type ChatAnnotationLabels, type ChatAnnotation } from "@personai/agent-ui-chat-core";
 import { Composer, type ComposerReactProps } from "@personai/agent-ui-composer-react";
-import { messageActorName, messageSenderIsHuman, messageSenderAvatar } from "@personai/agent-ui-chat-core";
+import {
+  USER_MESSAGE_COLLAPSED_MAX_HEIGHT,
+  messageActorName,
+  messageSenderIsHuman,
+  messageSenderAvatar,
+} from "@personai/agent-ui-chat-core";
 import { interactionMessages, historyWorkGroups, historyWorkCompleted, historyCoversAguiWork, currentAguiTerminalEvent, interactionToolSummary } from "@personai/agent-ui-chat-core";
 import { ChatA2UI } from "./ChatA2UI";
 import { ChatArtifacts } from "./ChatArtifacts";
@@ -105,9 +110,11 @@ import {
   Fragment,
   createContext,
   isValidElement,
+  useCallback,
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -651,7 +658,31 @@ function ChatBubble({
 }) {
   const isSystemNotice = message.provenance?.sender.kind.toUpperCase() === "SYSTEM";
   const isUser = message.role === "USER" && !isSystemNotice;
+  const isCollapsibleUserMessage = isUser && !message.interactionResponse;
+  const userMessageRef = useRef<HTMLElement>(null);
+  const [userMessageOverflow, setUserMessageOverflow] = useState(false);
   const [userMessageExpanded, setUserMessageExpanded] = useState(false);
+  const measureUserMessageOverflow = useCallback(() => {
+    const element = userMessageRef.current;
+    if (!element || !isCollapsibleUserMessage) {
+      setUserMessageOverflow(false);
+      return;
+    }
+    const verticalBorder = element.offsetHeight - element.clientHeight;
+    const naturalHeight = element.scrollHeight + verticalBorder;
+    const overflows = naturalHeight > USER_MESSAGE_COLLAPSED_MAX_HEIGHT + 1;
+    setUserMessageOverflow(overflows);
+    if (!overflows) setUserMessageExpanded(false);
+  }, [isCollapsibleUserMessage]);
+  useLayoutEffect(() => {
+    measureUserMessageOverflow();
+    const element = userMessageRef.current;
+    if (!element || !isCollapsibleUserMessage || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measureUserMessageOverflow);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [isCollapsibleUserMessage, measureUserMessageOverflow, message.content, message.a2ui, message.artifacts]);
+  const canToggleUserMessage = isCollapsibleUserMessage && userMessageOverflow;
   const turnAnnotations = useContext(AnnotationContext);
   const annotationLabels = useContext(AnnotationLabelsContext);
   const missingCitations = isUser || !showAnnotationCitations ? [] : turnAnnotations.filter(annotation => !message.content.includes(`#chat-annotation-${annotation.id}`));
@@ -680,13 +711,14 @@ function ChatBubble({
       )}
     >
       <article
-        className={cx("ef-chat__message", isUser && "ef-chat__message--user", isUser && !message.interactionResponse && (userMessageExpanded ? "ef-chat__message--expanded" : "ef-chat__message--collapsed"), isSystemNotice && "ef-chat__message--system", processMessage && "ef-chat__message--process")}
+        ref={isCollapsibleUserMessage ? userMessageRef : undefined}
+        className={cx("ef-chat__message", isUser && "ef-chat__message--user", canToggleUserMessage && (userMessageExpanded ? "ef-chat__message--expanded" : "ef-chat__message--collapsed"), isSystemNotice && "ef-chat__message--system", processMessage && "ef-chat__message--process")}
         data-message-id={message.messageId}
         data-theme-anchor="chat-message"
         data-theme-part={isSystemNotice ? "chat-message-system" : isUser ? "chat-message-user" : "chat-message-assistant"}
         data-streaming={isStreaming ? "true" : undefined}
         data-steer-interrupted={!isUser && message.interruptedBySteer ? "true" : undefined}
-        onClick={isUser && !message.interactionResponse ? (event) => {
+        onClick={canToggleUserMessage ? (event) => {
           const target = event.target as HTMLElement | null;
           if (target?.closest("button, a, input, textarea, select, [role='button']")) return;
           if (window.getSelection()?.toString()) return;

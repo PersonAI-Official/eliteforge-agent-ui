@@ -1,5 +1,10 @@
 import type { ChatMessage } from "./types";
 
+/** Shared layout bounds for user message bubbles across React, Vue, and React Native. */
+export const USER_MESSAGE_MAX_WIDTH = 420;
+export const USER_MESSAGE_COLLAPSED_MAX_HEIGHT = 140;
+export const USER_MESSAGE_FADE_HEIGHT = 36;
+
 function timestampOf(message: ChatMessage) {
   const timestamp = Date.parse(message.createdAt);
   return Number.isNaN(timestamp) ? Number.MAX_SAFE_INTEGER : timestamp;

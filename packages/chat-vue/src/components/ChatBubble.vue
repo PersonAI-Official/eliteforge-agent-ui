@@ -5,8 +5,8 @@ import ChatA2UI from "./ChatA2UI.vue";
 import ChatArtifacts from "./ChatArtifacts.vue";
 import type { ChatA2uiActionHandler as ActionHandler, ChatA2uiSession } from "@personai/agent-ui-chat-core";
 import { Bot, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, CircleX, Pencil, Terminal, Trash2, UserRound } from "lucide-vue-next";
-import { Comment, Fragment, Text, computed, h, ref, useSlots, type VNode } from "vue";
-import { formatTime, messageActorName, messageSenderIsHuman, messageSenderAvatar } from "@personai/agent-ui-chat-core";
+import { Comment, Fragment, Text, computed, h, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch, type VNode } from "vue";
+import { USER_MESSAGE_COLLAPSED_MAX_HEIGHT, formatTime, messageActorName, messageSenderIsHuman, messageSenderAvatar } from "@personai/agent-ui-chat-core";
 import type { ChatMessage, ChatMessageAddonContext } from "@personai/agent-ui-chat-core";
 import { cx } from "../utils";
 import MarkdownBlock from "./MarkdownBlock.vue";
@@ -60,11 +60,57 @@ const actorName = computed(() =>
 const artifacts = computed(() => parseArtifacts(props.message.artifacts));
 const asyncNotice = computed(() => parseAsyncTaskNotice(props.message, props.locale));
 const asyncNoticeExpanded = ref(false);
+const userMessageRef = ref<HTMLElement | null>(null);
+const userMessageOverflow = ref(false);
 const userMessageExpanded = ref(false);
+const isCollapsibleUserMessage = computed(() => isUser.value && !props.message.interactionResponse);
+const canToggleUserMessage = computed(() => isCollapsibleUserMessage.value && userMessageOverflow.value);
 const slots = useSlots();
 
+let userMessageResizeObserver: ResizeObserver | null = null;
+
+function measureUserMessageOverflow() {
+  const element = userMessageRef.value;
+  if (!element || !isCollapsibleUserMessage.value) {
+    userMessageOverflow.value = false;
+    return;
+  }
+  const verticalBorder = element.offsetHeight - element.clientHeight;
+  const naturalHeight = element.scrollHeight + verticalBorder;
+  const overflows = naturalHeight > USER_MESSAGE_COLLAPSED_MAX_HEIGHT + 1;
+  userMessageOverflow.value = overflows;
+  if (!overflows) userMessageExpanded.value = false;
+}
+
+function observeUserMessage(element: HTMLElement | null) {
+  userMessageResizeObserver?.disconnect();
+  userMessageResizeObserver = null;
+  if (!element || !isCollapsibleUserMessage.value || typeof ResizeObserver === "undefined") return;
+  userMessageResizeObserver = new ResizeObserver(measureUserMessageOverflow);
+  userMessageResizeObserver.observe(element);
+}
+
+onMounted(() => {
+  measureUserMessageOverflow();
+  observeUserMessage(userMessageRef.value);
+});
+
+watch(
+  [userMessageRef, isCollapsibleUserMessage, () => props.message.content, () => props.message.a2ui, () => props.message.artifacts],
+  ([element]) => {
+    observeUserMessage(element);
+    void nextTick(measureUserMessageOverflow);
+  },
+  { flush: "post" },
+);
+
+onBeforeUnmount(() => {
+  userMessageResizeObserver?.disconnect();
+  userMessageResizeObserver = null;
+});
+
 function handleUserMessageClick(event: MouseEvent) {
-  if (!isUser.value || props.message.interactionResponse) return;
+  if (!canToggleUserMessage.value) return;
   const target = event.target as HTMLElement | null;
   if (target?.closest("button, a, input, textarea, select, [role='button']")) return;
   if (window.getSelection()?.toString()) return;
@@ -176,7 +222,8 @@ function handleArtifactPreview(item: ChatArtifactItem) {
   <InteractionReceipt v-else-if="isUser && message.interactionResponse" :message="message" :actor-name="actorName" :hide-message-identity="hideMessageIdentity" />
   <div v-else :class="cx('ef-chat__message-entry', isUser && 'ef-chat__message-entry--user', processMessage && 'ef-chat__message-entry--process')">
   <article
-    :class="cx('ef-chat__message', isUser && 'ef-chat__message--user', isUser && !message.interactionResponse && (userMessageExpanded ? 'ef-chat__message--expanded' : 'ef-chat__message--collapsed'), isSystemNotice && 'ef-chat__message--system', processMessage && 'ef-chat__message--process')"
+    ref="userMessageRef"
+    :class="cx('ef-chat__message', isUser && 'ef-chat__message--user', canToggleUserMessage && (userMessageExpanded ? 'ef-chat__message--expanded' : 'ef-chat__message--collapsed'), isSystemNotice && 'ef-chat__message--system', processMessage && 'ef-chat__message--process')"
     :data-message-id="props.message.messageId"
     data-theme-anchor="chat-message" :data-theme-part="isSystemNotice ? 'chat-message-system' : isUser ? 'chat-message-user' : 'chat-message-assistant'"
     :data-streaming="isStreaming ? 'true' : undefined"

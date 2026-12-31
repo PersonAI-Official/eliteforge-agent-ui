@@ -599,7 +599,6 @@
 
 .ef-chat__message-entry--user > .ef-chat__message {
   align-self: flex-end;
-  max-width: 100%;
 }
 
 .ef-chat__message-header {

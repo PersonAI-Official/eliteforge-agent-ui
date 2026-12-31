@@ -143,6 +143,8 @@ Finished context-compaction notices can expand block details supplied through `H
 
 `1.0.0-preview.61` 中，`ChatAdapter` 新增可选方法 `subscribeSessionChanges(sessionId, onChange)`（`ChatSessionChangeEvent`），`chat-core`（根入口与 `/headless`）导出平台无关的 `shouldReconcileSessionChange`、`isIdleHistoryUnchanged` 与 `createSessionChangeReconciler`（80ms 防抖、单飞并发合并）；React / Vue `ChatRuntimeWindow` 接入无损外部对账（保留滚动位置、草稿与空闲时的历史分页，过滤 `metadata_changed` / 本地 `sending` / 已收尾 `run_finished` 自回声，发现活动运行时自动切入 1s 轮询），`chat-react-native` 导出同语义的 headless hook `useSessionChangeSync`。
 
+`1.0.0-preview.62` 中，`chat-core`（根入口与 `/headless`）导出 `USER_MESSAGE_MAX_WIDTH`（`420`）、`USER_MESSAGE_COLLAPSED_MAX_HEIGHT`（`140`）与 `USER_MESSAGE_FADE_HEIGHT`（`36`），统一三端用户消息气泡的最大宽度与截断阈值：React / Vue 移除 `.ef-chat__message-entry--user > .ef-chat__message` 上覆盖 `min(420px, 100%)` 的 `max-width: 100%`，并仅在测量高度实际超过 `140px` 时挂载折叠态、底部 `36px` 渐变遮罩与点击展开；React Native `MessageBubble` 将 `maxWidth` 上限收束为 `Math.min(420, Math.round(containerWidth * 0.85))`（首次布局前兜底 `"85%"`），移除 `numberOfLines={4}`，改为按实际高度判定溢出，仅在溢出折叠时渲染 `36px` 渐变遮罩并启用 `Pressable` 点击展开。
+
 ## License
 
 <p>

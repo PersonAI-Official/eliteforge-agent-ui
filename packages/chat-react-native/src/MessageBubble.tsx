@@ -1,6 +1,9 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import {
+  USER_MESSAGE_COLLAPSED_MAX_HEIGHT,
+  USER_MESSAGE_FADE_HEIGHT,
+  USER_MESSAGE_MAX_WIDTH,
   chatAnnotationTooltip,
   defaultChatAnnotationLabels,
   formatTime,
@@ -53,6 +56,12 @@ export interface MessageBubbleProps {
   /** Renders host buttons in every non-process message action row below the bubble. */
   renderMessageActions?: (message: ChatMessage) => ReactNode;
 }
+
+const USER_BUBBLE_PADDING_HORIZONTAL = 12;
+const USER_BUBBLE_PADDING_VERTICAL = 8;
+const USER_BUBBLE_FADE_OPACITIES = [
+  0.06, 0.14, 0.24, 0.36, 0.48, 0.6, 0.72, 0.82, 0.9, 0.96, 1, 1,
+];
 
 function messageBody(message: ChatMessage): string {
   const response = message.interactionResponse;
@@ -217,6 +226,8 @@ export function MessageBubble({
   renderMessageActions,
 }: MessageBubbleProps): ReactNode {
   const theme = resolveChatTheme(themeOverride);
+  const [containerWidth, setContainerWidth] = useState<number | null>(null);
+  const [userMessageNaturalHeight, setUserMessageNaturalHeight] = useState<number | null>(null);
   const [userMessageExpanded, setUserMessageExpanded] = useState(false);
   const asyncNotice = useMemo(
     () => parseAsyncTaskNotice(message, locale),
@@ -266,8 +277,34 @@ export function MessageBubble({
     renderedActions !== null &&
     renderedActions !== undefined &&
     renderedActions !== false;
+  const userMessageOverflow =
+    user &&
+    userMessageNaturalHeight != null &&
+    userMessageNaturalHeight + USER_BUBBLE_PADDING_VERTICAL * 2 >
+      USER_MESSAGE_COLLAPSED_MAX_HEIGHT + 1;
+  const userMessageCollapsed = userMessageOverflow && !userMessageExpanded;
+  const userBubbleMaxWidth =
+    containerWidth != null
+      ? Math.min(USER_MESSAGE_MAX_WIDTH, Math.round(containerWidth * 0.85))
+      : "85%";
+  const handleUserTextLayout = (height: number) => {
+    setUserMessageNaturalHeight((prev) => (prev === height ? prev : height));
+    if (height + USER_BUBBLE_PADDING_VERTICAL * 2 <= USER_MESSAGE_COLLAPSED_MAX_HEIGHT + 1) {
+      setUserMessageExpanded(false);
+    }
+  };
   return (
     <View
+      onLayout={
+        user
+          ? (event) => {
+              const nextWidth = event.nativeEvent.layout.width;
+              if (nextWidth > 0 && nextWidth !== containerWidth) {
+                setContainerWidth(nextWidth);
+              }
+            }
+          : undefined
+      }
       style={[
         { alignItems: user ? "flex-end" : "flex-start", marginVertical: 4 },
         style,
@@ -319,28 +356,112 @@ export function MessageBubble({
       ) : null}
       {body ? (
         user ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: userMessageExpanded }}
-            onPress={() => setUserMessageExpanded((expanded) => !expanded)}
-            style={{
-              backgroundColor: theme.userBubbleColor,
-              borderRadius: theme.borderRadius,
-              maxHeight: userMessageExpanded ? undefined : 140,
-              maxWidth: "85%",
-              overflow: userMessageExpanded ? "visible" : "hidden",
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-            }}
-          >
-            <Text
-              numberOfLines={userMessageExpanded ? undefined : 4}
-              selectable
-              style={[chatTextStyle(theme), { color: theme.userBubbleTextColor }]}
+          userMessageOverflow ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: userMessageExpanded }}
+              onPress={() => setUserMessageExpanded((expanded) => !expanded)}
+              style={{
+                backgroundColor: theme.userBubbleColor,
+                borderRadius: theme.borderRadius,
+                maxHeight: userMessageCollapsed
+                  ? USER_MESSAGE_COLLAPSED_MAX_HEIGHT
+                  : undefined,
+                maxWidth: userBubbleMaxWidth,
+                overflow: userMessageCollapsed ? "hidden" : "visible",
+                paddingHorizontal: USER_BUBBLE_PADDING_HORIZONTAL,
+                paddingVertical: USER_BUBBLE_PADDING_VERTICAL,
+                position: "relative",
+              }}
             >
-              {body}
-            </Text>
-          </Pressable>
+              <Text
+                onLayout={
+                  userMessageCollapsed
+                    ? undefined
+                    : (event) => handleUserTextLayout(event.nativeEvent.layout.height)
+                }
+                selectable
+                style={[chatTextStyle(theme), { color: theme.userBubbleTextColor }]}
+              >
+                {body}
+              </Text>
+              {userMessageCollapsed ? (
+                <>
+                  <View
+                    accessibilityElementsHidden
+                    accessible={false}
+                    importantForAccessibility="no-hide-descendants"
+                    pointerEvents="none"
+                    style={{
+                      left: USER_BUBBLE_PADDING_HORIZONTAL,
+                      opacity: 0,
+                      position: "absolute",
+                      right: USER_BUBBLE_PADDING_HORIZONTAL,
+                      top: USER_BUBBLE_PADDING_VERTICAL,
+                    }}
+                  >
+                    <Text
+                      onLayout={(event) =>
+                        handleUserTextLayout(event.nativeEvent.layout.height)
+                      }
+                      selectable={false}
+                      style={[
+                        chatTextStyle(theme),
+                        { color: theme.userBubbleTextColor },
+                      ]}
+                    >
+                      {body}
+                    </Text>
+                  </View>
+                  <View
+                    accessibilityElementsHidden
+                    accessible={false}
+                    importantForAccessibility="no-hide-descendants"
+                    pointerEvents="none"
+                    style={{
+                      bottom: 0,
+                      flexDirection: "column",
+                      height: USER_MESSAGE_FADE_HEIGHT,
+                      left: 0,
+                      position: "absolute",
+                      right: 0,
+                    }}
+                  >
+                    {USER_BUBBLE_FADE_OPACITIES.map((opacity, index) => (
+                      <View
+                        key={index}
+                        style={{
+                          backgroundColor: theme.userBubbleColor,
+                          flex: 1,
+                          opacity,
+                        }}
+                      />
+                    ))}
+                  </View>
+                </>
+              ) : null}
+            </Pressable>
+          ) : (
+            <View
+              style={{
+                backgroundColor: theme.userBubbleColor,
+                borderRadius: theme.borderRadius,
+                maxWidth: userBubbleMaxWidth,
+                paddingHorizontal: USER_BUBBLE_PADDING_HORIZONTAL,
+                paddingVertical: USER_BUBBLE_PADDING_VERTICAL,
+              }}
+            >
+              <Text
+                onLayout={(event) =>
+                  handleUserTextLayout(event.nativeEvent.layout.height)
+                }
+                selectable
+                style={[chatTextStyle(theme), { color: theme.userBubbleTextColor }]}
+              >
+                {body}
+              </Text>
+            </View>
+          )
         ) : (() => {
           const plainProcessBubble = !isSystemNotice && processMessage;
           return (
