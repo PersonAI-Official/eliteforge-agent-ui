@@ -1,6 +1,6 @@
 {
   "name": "@personai/agent-ui-chat-theme",
-  "version": "1.0.0-preview.65",
+  "version": "1.0.0-preview.66",
   "type": "module",
   "files": [
     "dist"
