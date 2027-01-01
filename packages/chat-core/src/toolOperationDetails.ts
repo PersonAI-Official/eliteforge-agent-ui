@@ -1,4 +1,4 @@
-import { parseToolPayload, presentToolCall, unwrapGatewayToolCall } from "./toolPresentation";
+import { extractCommandText, parseToolPayload, presentToolCall, unwrapGatewayToolCall } from "./toolPresentation";
 
 export interface ToolOperationField {
   label: string;
@@ -21,17 +21,7 @@ function stringAt(payload: Record<string, unknown>, keys: string[]): string | un
 }
 
 function commandText(payload: Record<string, unknown>): string | undefined {
-  const command = stringAt(payload, ["command", "cmd"]);
-  if (!command) return undefined;
-  const args = Array.isArray(payload.args) ? payload.args.filter((arg): arg is string => typeof arg === "string") : [];
-  const executable = command.split(/[\\/]/).at(-1)?.toLowerCase();
-  if (["sh", "bash", "zsh", "fish", "dash", "powershell", "pwsh", "cmd", "cmd.exe"].includes(executable ?? "")) {
-    const scriptIndex = args.findIndex(arg => /^-[a-z]*c$/i.test(arg) || /^(?:-command|\/c)$/i.test(arg));
-    // Show the script itself for the standard shell wrapper, without losing extra arguments.
-    if (scriptIndex >= 0 && scriptIndex === args.length - 2) return args[scriptIndex + 1];
-  }
-  const quote = (arg: string) => /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`;
-  return Array.isArray(payload.args) ? [quote(command), ...args.map(quote)].join(" ") : command;
+  return extractCommandText(payload);
 }
 
 /** Approval receipts show the original invocation, never output or result JSON. */
@@ -79,8 +69,9 @@ export function toolCommandCountLabel(rawToolName: string, rawArgs: unknown, loc
   // summary for a batch of operations.
   if (Object.keys(payload).length !== 1 || !Array.isArray(payload.items)) return undefined;
   const items = payload.items;
-  // Incomplete streamed input must not claim a command count yet.
-  if (!items.length || items.length > 32 || !items.every(item => commandText(parseToolPayload(item) ?? {}))) return undefined;
+  // A single command is shown by its actual command text; reserve the count
+  // summary strictly for multi-command batches (2+).
+  if (items.length <= 1 || items.length > 32 || !items.every(item => commandText(parseToolPayload(item) ?? {}))) return undefined;
   const count = items.length;
   return locale?.toLowerCase().startsWith("zh")
     ? `执行 ${count} 个命令`
@@ -189,13 +180,16 @@ function describeOperation(
     }
     if (searchTool) field("搜索内容", "Search", ["query", "pattern", "regex", "keyword"]);
   } else if (searchTool) {
-    field("搜索内容", "Search", ["query", "pattern", "regex", "keyword", "question", "text"]);
+    field("搜索内容", "Search", ["query", "pattern", "patterns", "regex", "keyword", "question", "text"]);
     field("搜索范围", "Scope", ["path", "paths", "root", "directory", "domainCode", "domain", "knowledgeBaseCode", "knowledge_base_code"]);
     field("文件筛选", "File filter", ["glob", "include", "filePattern", "file_pattern"]);
   } else if (agentTool) {
     field("智能体", "Agent", ["agent_name", "agentName", "name", "agentCode", "agent_code", "agent"]);
     field("任务说明", "Task", ["task", "prompt", "input", "message", "instruction", "objective"]);
     field("工作目录", "Working directory", ["workingDirectory", "working_directory", "cwd"]);
+  } else if (name === "a2ui_publish" || presentation.nounKey === "interface") {
+    field("标题", "Title", ["title", "name", "displayName"]);
+    field("界面 ID", "Surface ID", ["surfaceId", "surface_id", "messages.0.updateComponents.surfaceId", "messages.0.createSurface.surfaceId", "messages.0.deleteSurface.surfaceId"], true);
   } else {
     // Only user-facing business fields are projected. Unknown keys and nested
     // protocol envelopes never fall back to a JSON/parameter dump.

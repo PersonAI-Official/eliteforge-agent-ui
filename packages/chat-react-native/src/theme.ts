@@ -13,6 +13,7 @@ export interface ChatReactNativeTheme extends A2UIReactNativeTheme {
   warningColor: string;
   warningBackgroundColor: string;
   dangerBackgroundColor: string;
+  dangerTextColor?: string;
   userBubbleColor: string;
   userBubbleTextColor: string;
   assistantBubbleColor: string;
@@ -25,6 +26,7 @@ export const defaultChatReactNativeTheme: ChatReactNativeTheme = {
   warningColor: "#7a5c14",
   warningBackgroundColor: "#fdf6e3",
   dangerBackgroundColor: "#ffebe9",
+  dangerTextColor: "#ffffff",
   userBubbleColor: "#0969da",
   userBubbleTextColor: "#ffffff",
   assistantBubbleColor: "#f6f8fa",

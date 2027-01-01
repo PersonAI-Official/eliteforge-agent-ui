@@ -148,6 +148,11 @@ export interface ComposerProps {
   }) => ReactNode;
   renderAttachment?: (attachment: ComposerAttachment) => ReactNode;
   renderSuggestion?: (suggestion: ComposerSuggestion) => ReactNode;
+  renderSendControl?: (state: {
+    disabled: boolean;
+    onPress: () => void;
+  }) => ReactNode;
+  renderStopControl?: (state: { onPress: () => void }) => ReactNode;
   theme?: Partial<ChatReactNativeTheme>;
   style?: ChatStyle;
   styles?: Partial<ComposerStyles>;
@@ -242,6 +247,8 @@ export function Composer({
   renderAttachmentControl,
   renderAttachment,
   renderSuggestion,
+  renderSendControl,
+  renderStopControl,
   theme: themeOverride,
   style,
   styles: styleOverrides,
@@ -571,6 +578,7 @@ export function Composer({
             borderRadius: theme.borderRadius,
             borderWidth: 1,
             gap: 2,
+            overflow: "hidden",
             paddingHorizontal: 6,
             paddingVertical: 4,
           },
@@ -624,11 +632,23 @@ export function Composer({
         />
         <View
           style={[
-            { alignItems: "center", flexDirection: "row", gap: 2 },
+            { alignItems: "center", flexDirection: "row", gap: 6 },
             styles.toolbar,
           ]}
         >
-          <View style={[{ flexDirection: "row", gap: 2 }, styles.toolbarGroup]}>
+          <View
+            style={[
+              {
+                alignItems: "center",
+                flex: 1,
+                flexDirection: "row",
+                flexShrink: 1,
+                gap: 2,
+                minWidth: 0,
+              },
+              styles.toolbarGroup,
+            ]}
+          >
             {showAttachmentControl && (onPickAttachment || clipboard) ? (
               renderAttachmentControl ? (
                 renderAttachmentControl({
@@ -675,8 +695,14 @@ export function Composer({
             ) : null}
             {footerAddon}
           </View>
-          <View style={{ flex: 1 }} />
-          <View style={{ alignItems: "center", flexDirection: "row", gap: 6 }}>
+          <View
+            style={{
+              alignItems: "center",
+              flexDirection: "row",
+              flexShrink: 0,
+              gap: 6,
+            }}
+          >
             {sending && showRunningModeControls
               ? runningSubmitModes.map((mode) => {
                   const disabled =
@@ -716,44 +742,62 @@ export function Composer({
                 })
               : null}
             {sending && showStop && onStop ? (
-              <Pressable
-                accessibilityLabel={stopLabel}
-                onPress={onStop}
-                style={[
-                  {
-                    alignItems: "center",
-                    backgroundColor: theme.dangerColor,
-                    borderRadius: 999,
-                    height: 34,
-                    justifyContent: "center",
-                    width: 34,
-                  },
-                  styles.stopButton,
-                ]}
-              >
-                <Text style={{ color: theme.primaryTextColor, fontSize: 12 }}>■</Text>
-              </Pressable>
+              renderStopControl ? (
+                renderStopControl({ onPress: onStop })
+              ) : (
+                <Pressable
+                  accessibilityLabel={stopLabel}
+                  onPress={onStop}
+                  style={[
+                    {
+                      alignItems: "center",
+                      backgroundColor: theme.dangerColor,
+                      borderRadius: 16,
+                      height: 32,
+                      justifyContent: "center",
+                      width: 32,
+                    },
+                    styles.stopButton,
+                  ]}
+                >
+                  <View
+                    style={{
+                      backgroundColor: theme.dangerTextColor ?? "#ffffff",
+                      borderRadius: 2.5,
+                      height: 11,
+                      width: 11,
+                    }}
+                  />
+                </Pressable>
+              )
             ) : !sending ? (
-              <Pressable
-                accessibilityLabel={sendLabel}
-                accessibilityState={{ disabled: !canSend }}
-                disabled={!canSend}
-                onPress={() => onSend("send")}
-                style={[
-                  {
-                    alignItems: "center",
-                    backgroundColor: theme.primaryColor,
-                    borderRadius: 999,
-                    height: 34,
-                    justifyContent: "center",
-                    opacity: canSend ? 1 : 0.45,
-                    width: 34,
-                  },
-                  styles.sendButton,
-                ]}
-              >
-                <Text style={{ color: theme.primaryTextColor, fontSize: 16 }}>↑</Text>
-              </Pressable>
+              renderSendControl ? (
+                renderSendControl({
+                  disabled: !canSend,
+                  onPress: () => onSend("send"),
+                })
+              ) : (
+                <Pressable
+                  accessibilityLabel={sendLabel}
+                  accessibilityState={{ disabled: !canSend }}
+                  disabled={!canSend}
+                  onPress={() => onSend("send")}
+                  style={[
+                    {
+                      alignItems: "center",
+                      backgroundColor: theme.primaryColor,
+                      borderRadius: 16,
+                      height: 32,
+                      justifyContent: "center",
+                      opacity: canSend ? 1 : 0.45,
+                      width: 32,
+                    },
+                    styles.sendButton,
+                  ]}
+                >
+                  <Text style={{ color: theme.primaryTextColor, fontSize: 16 }}>↑</Text>
+                </Pressable>
+              )
             ) : null}
           </View>
         </View>

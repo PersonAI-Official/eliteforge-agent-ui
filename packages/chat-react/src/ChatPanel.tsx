@@ -74,6 +74,7 @@ import {
   type ChatMessageAddonContext,
   type ChatToolResultRenderContext,
   toolCommandCountLabel,
+  presentToolCall,
   toolBatchOutcome,
   toolResultErrorText,
   toolResultIsError,
@@ -949,19 +950,25 @@ function ToolCard({
     : null;
   const hasCustomToolResult = hasRenderableNode(customToolResult);
   const ToolHeader = expandable ? "button" : "div";
-  const commandCountLabel = toolCommandCountLabel(card.toolName, card.args, presentationLocale);
+  const presentation = useMemo(
+    () => presentToolCall(card.toolName, card.args, { locale: presentationLocale }),
+    [card.toolName, card.args, presentationLocale],
+  );
   // A host-provided name still wins unless it only echoes the raw tool id; the
   // presenter parses and appends the subject.
   const hostToolName = labels.tool?.resolveName?.(card.toolName, card.args);
   const toolName = hostToolName
     ? toolCompactLabel(card.toolName, card.args, hostToolName, presentationLocale)
-    : toolDisplayName(card.toolName, card.args, undefined, presentationLocale);
+    : presentation.title;
   const subagentDispatch = card.toolName.toLowerCase() === "agent_spawn";
-  const toolLabel = card.subagentName !== undefined || subagentDispatch && card.toolCallId.startsWith("subagent:")
+  const isSubagentRow = card.subagentName !== undefined || subagentDispatch && card.toolCallId.startsWith("subagent:");
+  const toolLabel = isSubagentRow
     ? subagentDispatchedLabel(card.subagentName || "", labels)
     : statusLabel ? toolName : (complete ? toolCopy.completed(toolName) : toolCopy.running(toolName));
   const nestedToolLabel = card.subagentName !== undefined ? toolLabel : toolCompactLabel(card.toolName, card.args, toolName, presentationLocale);
-  const toolTitle = commandCountLabel ?? (nested || compact && nestedToolLabel !== toolName ? nestedToolLabel : toolLabel);
+  const toolTitle = nested || compact && nestedToolLabel !== toolName ? nestedToolLabel : toolLabel;
+  const useStructuredRow = !isSubagentRow && !hostToolName;
+  const rowTooltip = isSubagentRow ? toolLabel : (presentation.tooltip || toolTitle);
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
@@ -1019,16 +1026,29 @@ function ToolCard({
             )}
           </span>
           <span className="ef-chat__tool-toggle-text">
-            <span className="ef-chat__tool-title-row">
-              <span
-                className={cx(
-                  "ef-chat__tool-title",
-                  nested && "ef-chat__tool-title--nested",
-                )}
-                title={toolTitle}
-              >
-                {toolTitle}
-              </span>
+            <span className="ef-chat__tool-title-row" title={rowTooltip}>
+              {useStructuredRow ? (
+                <>
+                  <span className={cx("ef-chat__tool-action", nested && "ef-chat__tool-action--nested")}>
+                    {presentation.action}
+                  </span>
+                  {presentation.target ? (
+                    <span className="ef-chat__tool-target">{presentation.target}</span>
+                  ) : null}
+                  {presentation.meta ? (
+                    <span className="ef-chat__tool-meta">{presentation.meta}</span>
+                  ) : null}
+                </>
+              ) : (
+                <span
+                  className={cx(
+                    "ef-chat__tool-title",
+                    nested && "ef-chat__tool-title--nested",
+                  )}
+                >
+                  {toolTitle}
+                </span>
+              )}
             </span>
           </span>
         </span>

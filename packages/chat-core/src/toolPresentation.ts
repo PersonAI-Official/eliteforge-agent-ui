@@ -12,8 +12,16 @@
  */
 
 export type ToolPresentation = {
-  /** Localized display title (e.g. "执行命令 cargo test"); never contains a raw id. */
+  /** Localized display title (e.g. "运行 cargo test" / "Run cargo test"); never contains a raw id. */
   title: string;
+  /** Short action verb/phrase (e.g. "运行", "读取", "搜索" / "Run", "Read", "Search"). */
+  action: string;
+  /** Primary target string suitable for monospace rendering (command, short path, query, ...). */
+  target?: string;
+  /** Secondary compact metadata (e.g. "+2", ":10-80", "in src"). */
+  meta?: string;
+  /** Full, untruncated hover tooltip text. */
+  tooltip?: string;
   /** Parsed argument subject (command string, file path, query, ...), if any. */
   subject?: string;
   /** Matched noun key (e.g. "file") for host debugging or icon selection. */
@@ -126,6 +134,18 @@ export const VERB_TOKENS: Record<string, string> = {
   generate: "generate",
   detect: "detect",
   binary: "manage",
+  publish: "publish",
+  schema: "schema",
+  apply: "apply",
+  patch: "edit",
+  fetch: "fetch",
+  copy: "copy",
+  move: "move",
+  check: "check",
+  test: "test",
+  build: "build",
+  deploy: "deploy",
+  open: "open",
   list: "list",
   stat: "view",
   info: "view",
@@ -158,8 +178,8 @@ export const VERB_TOKENS: Record<string, string> = {
 /** Noun key -> candidate argument keys, in priority order (dotted paths supported). */
 export const SUBJECT_KEYS: Record<string, string[]> = {
   command: ["command", "cmd", "arguments.command"],
-  file: ["path", "file", "file_path", "target", "source", "root", "arguments.path"],
-  content: ["query", "pattern", "regex", "keyword"],
+  file: ["path", "file", "file_path", "filePath", "target", "source", "root", "fileRef.path", "fileRef.name", "arguments.path"],
+  content: ["query", "pattern", "patterns", "regex", "keyword"],
   app: ["app_code", "appCode", "code", "name", "title"],
   workspace: ["workspace_code", "workspaceCode", "name"],
   skill: ["skill", "skill_code", "name"],
@@ -180,7 +200,7 @@ export const SUBJECT_KEYS: Record<string, string[]> = {
   spreadsheet: ["path", "file", "sheet", "name"],
   document: ["path", "file", "name"],
   context: ["path", "key", "name"],
-  tool: ["tool", "name", "query"],
+  tool: ["tool", "name", "query", "domainCode"],
   mcp: ["name", "mcp", "server", "id"],
   media: ["path", "file", "name", "query"],
   native: ["name", "path", "tool"],
@@ -188,7 +208,7 @@ export const SUBJECT_KEYS: Record<string, string[]> = {
   subtask: ["child_id", "childId", "id", "task_id", "name"],
   thread: ["thread_id", "threadId", "id", "title", "name"],
   conversation: ["thread_id", "threadId", "id", "title", "name"],
-  interface: ["path", "name", "id"],
+  interface: ["title", "surfaceId", "surface_id", "path", "name"],
   soul: ["name", "path", "id"],
   dataSource: ["data_source_code", "dataSourceCode", "name", "id"],
   server: ["server_code", "serverCode", "name", "host", "id"],
@@ -212,11 +232,25 @@ export const GLOBAL_SUBJECT_KEYS: string[] = [
 /** Data-only special cases. Adding a case is a table row, not a code branch. */
 export const TOOL_OVERRIDES: ToolPresentationOverride[] = [
   {
-    match: "command_execution",
+    match: /^(?:command_exec|command_execution|bash_exec|system\.command\.exec)$/i,
     titleKey: "tool.title.exec.command",
-    subjectKeys: ["command"],
+    subjectKeys: ["command", "cmd"],
     nounKey: "command",
     verbKey: "exec",
+  },
+  {
+    match: /^(?:command_exec_write|system\.command\.task\.write)$/i,
+    titleKey: "tool.title.write.command",
+    subjectKeys: ["data", "taskId", "task_id"],
+    nounKey: "command",
+    verbKey: "write",
+  },
+  {
+    match: /^(?:command_exec_stop|system\.command\.task\.stop)$/i,
+    titleKey: "tool.title.stop.command",
+    subjectKeys: ["taskId", "task_id"],
+    nounKey: "command",
+    verbKey: "stop",
   },
   {
     match: /^(?:command_exec_read|system\.command\.task\.read)$/i,
@@ -226,11 +260,60 @@ export const TOOL_OVERRIDES: ToolPresentationOverride[] = [
     verbKey: "read",
   },
   {
-    match: "tool_search",
+    match: /^(?:fs_read_text|file_read|filesystem\.read_text)$/i,
+    titleKey: "tool.title.read.file",
+    subjectKeys: ["path", "filePath", "file_path", "fileRef.path", "fileRef.name"],
+    nounKey: "file",
+    verbKey: "read",
+  },
+  {
+    match: /^(?:fs_write_text|filesystem\.write_text)$/i,
+    titleKey: "tool.title.write.file",
+    subjectKeys: ["path", "filePath", "file_path"],
+    nounKey: "file",
+    verbKey: "write",
+  },
+  {
+    match: /^(?:fs_apply_patch|apply_patch|filesystem\.apply_patch)$/i,
+    titleKey: "tool.title.edit.file",
+    subjectKeys: ["path", "filePath", "file_path"],
+    nounKey: "file",
+    verbKey: "edit",
+  },
+  {
+    match: /^(?:search_grep|filesystem\.search\.grep)$/i,
+    titleKey: "tool.title.search.content",
+    subjectKeys: ["pattern", "query", "regex", "keyword"],
+    nounKey: "content",
+    verbKey: "search",
+  },
+  {
+    match: /^(?:search_glob|search_path|filesystem\.search\.glob|filesystem\.search\.path)$/i,
+    titleKey: "tool.title.search.files",
+    subjectKeys: ["patterns", "pattern", "glob", "query"],
+    nounKey: "file",
+    verbKey: "search",
+  },
+  {
+    match: /^(?:tool_search|framework\.tools\.search)$/i,
     titleKey: "tool.title.search.tool",
     subjectKeys: ["query", "domainCode"],
     nounKey: "tool",
     verbKey: "search",
+  },
+  {
+    match: /^(?:tool_schema|framework\.tools\.schema)$/i,
+    titleKey: "tool.title.schema.tool",
+    subjectKeys: ["tool", "name"],
+    nounKey: "tool",
+    verbKey: "schema",
+  },
+  {
+    match: /^(?:a2ui_publish|a2ui\.publish)$/i,
+    titleKey: "tool.title.publish.interface",
+    subjectKeys: ["title", "surfaceId", "surface_id", "messages.0.updateComponents.surfaceId", "messages.0.createSurface.surfaceId", "messages.0.deleteSurface.surfaceId"],
+    nounKey: "interface",
+    verbKey: "publish",
   },
   {
     match: "tool_execute",
@@ -412,13 +495,13 @@ export const MESSAGES: Record<ToolPresentationLocale, Record<string, string>> = 
     "tool.noun.workChange": "事项变化",
     "tool.noun.evaluationSource": "评测原文",
     "tool.noun.evaluationCase": "检索评测题",
-    "tool.verb.exec": "执行",
+    "tool.verb.exec": "运行",
     "tool.verb.read": "读取",
-    "tool.verb.write": "写入",
+    "tool.verb.write": "编辑",
     "tool.verb.edit": "编辑",
     "tool.verb.create": "创建",
     "tool.verb.delete": "删除",
-    "tool.verb.update": "修改",
+    "tool.verb.update": "更新",
     "tool.verb.get": "获取",
     "tool.verb.page": "分页查询",
     "tool.subject.page": "第 {page} 页",
@@ -435,6 +518,17 @@ export const MESSAGES: Record<ToolPresentationLocale, Record<string, string>> = 
     "tool.verb.generate": "生成",
     "tool.verb.detect": "检测",
     "tool.verb.manage": "管理",
+    "tool.verb.publish": "发布",
+    "tool.verb.schema": "查看定义",
+    "tool.verb.apply": "应用",
+    "tool.verb.fetch": "抓取",
+    "tool.verb.copy": "复制",
+    "tool.verb.move": "移动",
+    "tool.verb.check": "检查",
+    "tool.verb.test": "测试",
+    "tool.verb.build": "构建",
+    "tool.verb.deploy": "部署",
+    "tool.verb.open": "打开",
     "tool.verb.list": "列出",
     "tool.verb.view": "查看",
     "tool.verb.search": "搜索",
@@ -454,25 +548,31 @@ export const MESSAGES: Record<ToolPresentationLocale, Record<string, string>> = 
     "tool.verb.send": "发送",
     "tool.verb.cancel": "取消",
     "tool.verb.ingest": "入库",
-    "tool.title.exec.command": "执行命令 {subject}",
-    "tool.title.read.commandOutput": "读取命令输出 {subject}",
-    "tool.title.read.file": "读取文件 {subject}",
-    "tool.title.write.file": "编辑文件 {subject}",
+    "tool.title.exec.command": "运行 {subject}",
+    "tool.title.write.command": "输入命令 {subject}",
+    "tool.title.stop.command": "停止命令 {subject}",
+    "tool.title.read.commandOutput": "读取输出 {subject}",
+    "tool.title.read.file": "读取 {subject}",
+    "tool.title.write.file": "编辑 {subject}",
     "tool.title.read.pdf": "读取 PDF {subject}",
-    "tool.title.edit.file": "编辑文件 {subject}",
+    "tool.title.edit.file": "编辑 {subject}",
+    "tool.title.search.content": "搜索 {subject}",
+    "tool.title.search.files": "查找文件 {subject}",
     "tool.title.create.app": "创建应用 {subject}",
-    "tool.title.search.tool": "搜索工具 {subject}",
-    "tool.title.exec.tool": "执行工具 {subject}",
-    "tool.title.unknownTarget": "工具调用（目标工具未知）",
+    "tool.title.search.tool": "查找工具 {subject}",
+    "tool.title.schema.tool": "查看定义 {subject}",
+    "tool.title.publish.interface": "发布界面 {subject}",
+    "tool.title.exec.tool": "执行 {subject}",
+    "tool.title.unknownTarget": "未知工具",
     "tool.title.invalid": "无效工具调用",
     "tool.title.ask.user": "询问用户",
     "tool.title.spawn.agent": "分派子代理 {subject}",
-    "tool.title.diff.git": "对比 Git 变更 {subject}",
-    "tool.title.log.git": "查看 Git 日志 {subject}",
-    "tool.title.status.git": "查看 Git 状态 {subject}",
-    "tool.title.switch.git": "切换 Git 分支 {subject}",
+    "tool.title.diff.git": "对比 Git {subject}",
+    "tool.title.log.git": "Git 日志 {subject}",
+    "tool.title.status.git": "Git 状态 {subject}",
+    "tool.title.switch.git": "切换分支 {subject}",
     "tool.title.composite": "{verb}{noun} {subject}",
-    "tool.title.fallback": "执行工具 {name} {subject}",
+    "tool.title.fallback": "{name} {subject}",
   },
   "en-US": {
     "tool.noun.command": "command",
@@ -544,6 +644,17 @@ export const MESSAGES: Record<ToolPresentationLocale, Record<string, string>> = 
     "tool.verb.generate": "Generate",
     "tool.verb.detect": "Detect",
     "tool.verb.manage": "Manage",
+    "tool.verb.publish": "Publish",
+    "tool.verb.schema": "Schema",
+    "tool.verb.apply": "Apply",
+    "tool.verb.fetch": "Fetch",
+    "tool.verb.copy": "Copy",
+    "tool.verb.move": "Move",
+    "tool.verb.check": "Check",
+    "tool.verb.test": "Test",
+    "tool.verb.build": "Build",
+    "tool.verb.deploy": "Deploy",
+    "tool.verb.open": "Open",
     "tool.verb.list": "List",
     "tool.verb.view": "View",
     "tool.verb.search": "Search",
@@ -563,25 +674,31 @@ export const MESSAGES: Record<ToolPresentationLocale, Record<string, string>> = 
     "tool.verb.send": "Send",
     "tool.verb.cancel": "Cancel",
     "tool.verb.ingest": "Ingest",
-    "tool.title.exec.command": "Run command {subject}",
-    "tool.title.read.commandOutput": "Read command output {subject}",
-    "tool.title.read.file": "Read file {subject}",
-    "tool.title.write.file": "Edit file {subject}",
+    "tool.title.exec.command": "Run {subject}",
+    "tool.title.write.command": "Send input {subject}",
+    "tool.title.stop.command": "Stop command {subject}",
+    "tool.title.read.commandOutput": "Read output {subject}",
+    "tool.title.read.file": "Read {subject}",
+    "tool.title.write.file": "Edit {subject}",
     "tool.title.read.pdf": "Read PDF {subject}",
-    "tool.title.edit.file": "Edit file {subject}",
+    "tool.title.edit.file": "Edit {subject}",
+    "tool.title.search.content": "Search {subject}",
+    "tool.title.search.files": "Find files {subject}",
     "tool.title.create.app": "Create app {subject}",
-    "tool.title.search.tool": "Search tools {subject}",
-    "tool.title.exec.tool": "Run tool {subject}",
-    "tool.title.unknownTarget": "Tool call (target unknown)",
+    "tool.title.search.tool": "Find tools {subject}",
+    "tool.title.schema.tool": "View schema {subject}",
+    "tool.title.publish.interface": "Publish UI {subject}",
+    "tool.title.exec.tool": "Run {subject}",
+    "tool.title.unknownTarget": "Unknown tool",
     "tool.title.invalid": "Invalid tool call",
     "tool.title.ask.user": "Ask the user",
     "tool.title.spawn.agent": "Dispatch subagent {subject}",
-    "tool.title.diff.git": "Diff Git changes {subject}",
-    "tool.title.log.git": "View Git log {subject}",
-    "tool.title.status.git": "View Git status {subject}",
-    "tool.title.switch.git": "Switch Git branch {subject}",
+    "tool.title.diff.git": "Diff Git {subject}",
+    "tool.title.log.git": "Git log {subject}",
+    "tool.title.status.git": "Git status {subject}",
+    "tool.title.switch.git": "Switch branch {subject}",
     "tool.title.composite": "{verb} {noun} {subject}",
-    "tool.title.fallback": "Run tool {name} {subject}",
+    "tool.title.fallback": "{name} {subject}",
   },
 };
 
@@ -651,6 +768,279 @@ export function isValidToolIdentifier(value: unknown): value is string {
   return /^[A-Za-z0-9_.:/-]+$/.test(trimmed);
 }
 
+/**
+ * Extracts a clean, human-readable command string from tool arguments,
+ * stripping standard shell wrappers (`bash -lc "..."`, `sh -c "..."`, etc.).
+ */
+export function extractCommandText(payload: Record<string, unknown> | null | undefined): string | undefined {
+  if (!payload) return undefined;
+  const rawCommand = typeof payload.command === "string" && payload.command.trim()
+    ? payload.command
+    : typeof payload.cmd === "string" && payload.cmd.trim()
+      ? payload.cmd
+      : undefined;
+  if (!rawCommand) return undefined;
+  const args = Array.isArray(payload.args)
+    ? payload.args.filter((arg): arg is string => typeof arg === "string")
+    : [];
+  const executable = rawCommand.split(/[\\/]/).at(-1)?.toLowerCase();
+  if (["sh", "bash", "zsh", "fish", "dash", "powershell", "pwsh", "cmd", "cmd.exe"].includes(executable ?? "")) {
+    const scriptIndex = args.findIndex((arg) => /^-[a-z]*c$/i.test(arg) || /^(?:-command|\/c)$/i.test(arg));
+    if (scriptIndex >= 0 && scriptIndex === args.length - 2) return args[scriptIndex + 1];
+  }
+  const quote = (arg: string) => /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`;
+  if (Array.isArray(payload.args)) {
+    return [quote(rawCommand), ...args.map(quote)].join(" ");
+  }
+  const trimmed = rawCommand.trim();
+  const inlineWrapper = trimmed.match(/^(?:\/[\w/.-]+\/)?(?:sh|bash|zsh|dash)\s+-[a-z]*c\s+(['"])([\s\S]*)\1$/i);
+  if (inlineWrapper) return inlineWrapper[2]!.trim();
+  return rawCommand;
+}
+
+const NOISE_PAYLOAD_KEYS = new Set([
+  "mode",
+  "placement",
+  "surfacemode",
+  "surface_mode",
+  "lifecycle",
+  "encoding",
+  "action",
+  "type",
+  "kind",
+  "format",
+  "strategy",
+  "version",
+  "dryrun",
+  "dry_run",
+  "overwrite",
+  "createparents",
+  "create_parents",
+  "respectgitignore",
+  "respect_git_ignore",
+  "includehidden",
+  "include_hidden",
+  "casesensitive",
+  "case_sensitive",
+  "fixedstrings",
+  "fixed_strings",
+  "word",
+  "recursive",
+  "sudo",
+  "interactive",
+  "tty",
+  "closestdin",
+  "close_stdin",
+  "capturetofile",
+  "capture_to_file",
+  "replaceall",
+  "replace_all",
+  "includecompleted",
+  "include_completed",
+  "cursor",
+  "maxresults",
+  "max_results",
+  "maxdepth",
+  "max_depth",
+  "maxbytes",
+  "max_bytes",
+  "contextlines",
+  "context_lines",
+  "waitms",
+  "wait_ms",
+  "stdoutcursor",
+  "stdout_cursor",
+  "stderrcursor",
+  "stderr_cursor",
+  "expectedcount",
+  "expected_count",
+  "expectedversion",
+  "expected_version",
+  "rows",
+  "cols",
+]);
+
+function firstEffectiveCommandLine(command: string): { preview: string; full: string } {
+  const full = command.trim();
+  const lines = full
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"));
+  const first = lines[0] ?? full.replace(/\s+/g, " ").trim();
+  const hasMore = lines.length > 1;
+  const normalized = first.replace(/\s+/g, " ").trim();
+  const suffix = hasMore ? " …" : "";
+  const preview = normalized.length > maxSubjectLength
+    ? `${normalized.slice(0, maxSubjectLength - 1)}…`
+    : `${normalized}${suffix}`;
+  return { preview, full };
+}
+
+function shortenPath(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (!trimmed || trimmed.length <= 48) return trimmed;
+  const sep = trimmed.includes("\\") && !trimmed.includes("/") ? "\\" : "/";
+  const parts = trimmed.split(/[\\/]+/).filter(Boolean);
+  if (parts.length <= 2) return trimmed;
+  const tail = parts.slice(-3).join(sep);
+  if (tail.length <= 56) return `…${sep}${tail}`;
+  const shortTail = parts.slice(-2).join(sep);
+  return `…${sep}${shortTail}`;
+}
+
+function lineRangeMeta(payload: Record<string, unknown> | null): string | undefined {
+  if (!payload) return undefined;
+  const start = payload.startLine ?? payload.start_line;
+  const end = payload.endLine ?? payload.end_line;
+  if (typeof start === "number" && typeof end === "number") return `:${start}-${end}`;
+  if (typeof end === "number") return `:1-${end}`;
+  if (typeof start === "number") return `:${start}+`;
+  return undefined;
+}
+
+function searchRootMeta(payload: Record<string, unknown> | null): string | undefined {
+  if (!payload) return undefined;
+  const root = payload.root ?? payload.directory;
+  if (typeof root !== "string" || !root.trim()) return undefined;
+  const shortened = shortenPath(root);
+  return `in ${shortened}`;
+}
+
+function extractPatchFilePath(payload: Record<string, unknown> | null): { path?: string; count: number } {
+  if (!payload) return { count: 0 };
+  const patch = typeof payload.patch === "string" ? payload.patch : typeof payload.diff === "string" ? payload.diff : "";
+  if (!patch) return { count: 0 };
+  const matches = [...patch.matchAll(/^\*{3}\s+(?:Update|Add|Delete)\s+File:\s+(.+?)\s*$/gm)].map((m) => m[1]!.trim());
+  const unique = [...new Set(matches)];
+  if (!unique.length) return { count: 0 };
+  return { path: unique[0], count: unique.length };
+}
+
+function formatPresentationParts(
+  action: string,
+  target: string | undefined,
+  meta: string | undefined,
+  tooltip: string | undefined,
+  extra: Pick<ToolPresentation, "nounKey" | "verbKey" | "rawToolName" | "subject">,
+): ToolPresentation {
+  const cleanAction = action.trim();
+  const cleanTarget = target?.trim() || undefined;
+  const cleanMeta = meta?.trim() || undefined;
+  const title = [cleanAction, cleanTarget, cleanMeta].filter(Boolean).join(" ");
+  return {
+    title,
+    action: cleanAction,
+    ...(cleanTarget ? { target: cleanTarget } : {}),
+    ...(cleanMeta ? { meta: cleanMeta } : {}),
+    ...(tooltip?.trim() ? { tooltip: tooltip.trim() } : { tooltip: title }),
+    ...extra,
+  };
+}
+
+function buildTargetAndMeta(
+  name: string,
+  args: unknown,
+  verbKey: string | undefined,
+  nounKey: string | undefined,
+  rawSubject: string,
+  messages: Record<string, string>,
+): { target?: string; meta?: string; tooltip?: string; subject?: string } {
+  const payload = parseToolPayload(args);
+  const normalizedName = name.toLowerCase();
+
+  // Command execution: strip shell wrapper and show first meaningful line
+  if (nounKey === "command" && (verbKey === "exec" || !verbKey)) {
+    const command = extractCommandText(payload);
+    if (command) {
+      const { preview, full } = firstEffectiveCommandLine(command);
+      return { target: preview, tooltip: full, subject: preview };
+    }
+  }
+
+  // Pagination keeps explicit page label
+  if (verbKey === "page") {
+    return { target: rawSubject || undefined, subject: rawSubject || undefined };
+  }
+
+  // File operations: shorten long paths and move line ranges to meta
+  if (nounKey === "file" && verbKey !== "search") {
+    let fullPath = "";
+    const pathCandidates = ["path", "filePath", "file_path", "file", "fileRef.path", "fileRef.name", "target", "source", "root", "arguments.path"];
+    if (payload) {
+      for (const key of pathCandidates) {
+        const val = readPath(payload, key);
+        if (typeof val === "string" && val.trim()) {
+          fullPath = val.trim();
+          break;
+        }
+      }
+    }
+    if (!fullPath) fullPath = rawSubject;
+    let extraCount = 0;
+    if (!fullPath && (normalizedName.includes("patch") || normalizedName.includes("apply"))) {
+      const patched = extractPatchFilePath(payload);
+      if (patched.path) {
+        fullPath = patched.path;
+        extraCount = Math.max(0, patched.count - 1);
+      }
+    }
+    const range = lineRangeMeta(payload);
+    const meta = [range, extraCount > 0 ? `+${extraCount}` : undefined].filter(Boolean).join(" ") || undefined;
+    if (fullPath) {
+      const shortPath = shortenPath(fullPath);
+      const tooltip = range ? `${fullPath}${range}` : fullPath;
+      return { target: shortPath, meta, tooltip, subject: shortPath };
+    }
+    return { meta, subject: undefined };
+  }
+
+  // Search files (glob / path): patterns array support + root scope in meta
+  if (nounKey === "file" && verbKey === "search") {
+    const patterns = Array.isArray(payload?.patterns)
+      ? payload.patterns.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      : [];
+    const first = patterns[0] ?? rawSubject;
+    const more = patterns.length > 1 ? `+${patterns.length - 1}` : undefined;
+    const scope = searchRootMeta(payload);
+    const meta = [more, scope].filter(Boolean).join(" ") || undefined;
+    const tooltip = [patterns.length ? patterns.join(", ") : first, scope].filter(Boolean).join(" ");
+    return {
+      target: first ? normalizeSubjectText(first) : undefined,
+      meta,
+      tooltip: tooltip || undefined,
+      subject: first ? normalizeSubjectText(first) : undefined,
+    };
+  }
+
+  // Search content (grep): query + optional scope in meta
+  if (nounKey === "content" && verbKey === "search") {
+    const scope = searchRootMeta(payload);
+    const tooltip = [rawSubject, scope].filter(Boolean).join(" ");
+    return {
+      target: rawSubject || undefined,
+      meta: scope,
+      tooltip: tooltip || undefined,
+      subject: rawSubject || undefined,
+    };
+  }
+
+  // Interface publish (a2ui_publish): ignore control enums like "Display"
+  if (nounKey === "interface" && verbKey === "publish") {
+    return {
+      target: rawSubject || undefined,
+      tooltip: rawSubject || messages["tool.title.publish.interface"]?.replace("{subject}", "").trim() || undefined,
+      subject: rawSubject || undefined,
+    };
+  }
+
+  // Default: pass rawSubject cleanly
+  return {
+    target: rawSubject || undefined,
+    tooltip: rawSubject || undefined,
+    subject: rawSubject || undefined,
+  };
+}
+
 export function presentToolCall(
   rawToolName: string,
   rawArgs?: unknown,
@@ -662,11 +1052,14 @@ export function presentToolCall(
   const name = toolName.trim();
   const invalidTitle = messages["tool.title.invalid"] ?? "Invalid tool call";
   if (!isValidToolIdentifier(name)) {
-    return { title: invalidTitle, rawToolName: name };
+    return { title: invalidTitle, action: invalidTitle, tooltip: invalidTitle, rawToolName: name };
   }
   if (name.toLowerCase() === "tool_execute") {
+    const unknownTitle = messages["tool.title.unknownTarget"] ?? "Unknown tool";
     return {
-      title: messages["tool.title.unknownTarget"] ?? "Tool call (target unknown)",
+      title: unknownTitle,
+      action: unknownTitle,
+      tooltip: unknownTitle,
       nounKey: "tool",
       verbKey: "exec",
       rawToolName: name,
@@ -677,32 +1070,43 @@ export function presentToolCall(
     && payload.items.length > 0 && payload.items.length <= 32) {
     const count = payload.items.length;
     if (count === 1) return presentToolCall(name, payload.items[0], options);
-    const base = presentToolCall(name, undefined, options);
-    if (base.title === invalidTitle) return base;
-    const subjects = payload.items.slice(0,3).map(item=>presentToolCall(name,item,options).subject).filter(Boolean);
-    const summary = [...new Set(subjects)].join(", ");
-    const title = summary ? `${base.title} ${summary}${count > 3 ? "…" : ""}` : base.title;
-    const chinese = normalizeToolPresentationLocale(options?.locale) === "zh-CN";
-    return { ...base, title: chinese ? `${title}（${count} 项）` : `${title} (${count} items)` };
+    const first = presentToolCall(name, payload.items[0], options);
+    if (first.title === invalidTitle) return first;
+    const itemTooltips = payload.items
+      .slice(0, 8)
+      .map((item, idx) => {
+        const presented = presentToolCall(name, item, options);
+        return `${idx + 1}. ${presented.tooltip ?? presented.target ?? presented.title}`;
+      });
+    if (count > 8) itemTooltips.push(`… (+${count - 8})`);
+    const batchMeta = `+${count - 1}`;
+    return formatPresentationParts(
+      first.action,
+      first.target,
+      batchMeta,
+      itemTooltips.join("\n"),
+      { nounKey: first.nounKey, verbKey: first.verbKey, rawToolName: name, subject: first.subject },
+    );
   }
 
   const override = findOverride(name, tables.overrides);
   if (override) {
     // Overrides read the subject from the payload only: a primitive payload must
     // never leak a raw tool id into the title.
-    const subject = override.subjectKeys ? strictSubject(args, override.subjectKeys) : "";
-    return {
-      title: renderTemplate(messages[override.titleKey] ?? messages["tool.title.fallback"] ?? "", {
-        subject,
-        name: humanizeToolName(name),
-        verb: override.verbKey ? messages[`tool.verb.${override.verbKey}`] ?? "" : "",
-        noun: override.nounKey ? messages[`tool.noun.${override.nounKey}`] ?? "" : "",
-      }),
-      subject: subject || undefined,
+    const rawSubject = override.subjectKeys ? strictSubject(args, override.subjectKeys) : "";
+    const action = renderTemplate(messages[override.titleKey] ?? messages["tool.title.fallback"] ?? "", {
+      subject: "",
+      name: humanizeToolName(name),
+      verb: override.verbKey ? messages[`tool.verb.${override.verbKey}`] ?? "" : "",
+      noun: override.nounKey ? messages[`tool.noun.${override.nounKey}`] ?? "" : "",
+    });
+    const parts = buildTargetAndMeta(name, args, override.verbKey, override.nounKey, rawSubject, messages);
+    return formatPresentationParts(action, parts.target, parts.meta, parts.tooltip, {
+      subject: parts.subject,
       nounKey: override.nounKey,
       verbKey: override.verbKey,
       rawToolName: name,
-    };
+    });
   }
 
   const words = tokenizeToolName(name);
@@ -711,7 +1115,7 @@ export function presentToolCall(
   const nounKey = domain ? tables.nouns[domain.key] : undefined;
   const verbKey = matched?.verb ? tables.verbs[matched.verb.key] : undefined;
   const nounKeys = nounKey ? tables.subjectKeys[nounKey] ?? [] : [];
-  const subject = verbKey === "page"
+  const rawSubject = verbKey === "page"
     ? paginationSubject(args, [...nounKeys, ...tables.globalSubjectKeys], messages)
     : extractSubject(args, nounKeys, tables.globalSubjectKeys);
 
@@ -719,30 +1123,31 @@ export function presentToolCall(
     const verb = messages[`tool.verb.${verbKey}`] ?? "";
     const noun = messages[`tool.noun.${nounKey}`] ?? "";
     const template = messages[`tool.title.${verbKey}.${nounKey}`] ?? messages["tool.title.composite"] ?? "";
-    return {
-      title: renderTemplate(template, { noun, subject, verb }),
-      subject: subject || undefined,
+    const action = renderTemplate(template, { noun, subject: "", verb });
+    const parts = buildTargetAndMeta(name, args, verbKey, nounKey, rawSubject, messages);
+    return formatPresentationParts(action, parts.target, parts.meta, parts.tooltip, {
+      subject: parts.subject,
       nounKey,
       verbKey,
       rawToolName: name,
-    };
+    });
   }
 
   // The identifier is valid, but the name vocabulary is unknown (for example a
   // dynamically registered MCP tool). Present a readable fallback title instead
   // of marking a successfully dispatched call as "Invalid tool call".
-  return {
-    title: renderTemplate(messages["tool.title.fallback"] ?? "", {
-      name: humanizeToolName(name),
-      subject,
-      verb: verbKey ? messages[`tool.verb.${verbKey}`] ?? "" : "",
-      noun: nounKey ? messages[`tool.noun.${nounKey}`] ?? "" : "",
-    }),
-    subject: subject || undefined,
+  const fallbackAction = renderTemplate(messages["tool.title.fallback"] ?? "", {
+    name: humanizeToolName(name),
+    subject: "",
+    verb: verbKey ? messages[`tool.verb.${verbKey}`] ?? "" : "",
+    noun: nounKey ? messages[`tool.noun.${nounKey}`] ?? "" : "",
+  });
+  return formatPresentationParts(fallbackAction, rawSubject || undefined, undefined, rawSubject || fallbackAction, {
+    subject: rawSubject || undefined,
     nounKey,
     verbKey,
     rawToolName: name,
-  };
+  });
 }
 
 /**
@@ -880,7 +1285,12 @@ function subjectFromKeys(source: unknown, keys: string[]): string {
 function readPath(value: unknown, path: string): unknown {
   let current: unknown = value;
   for (const segment of path.split(".")) {
-    if (!current || typeof current !== "object" || Array.isArray(current)) return undefined;
+    if (!current || typeof current !== "object") return undefined;
+    if (Array.isArray(current)) {
+      if (!/^\d+$/.test(segment)) return undefined;
+      current = current[Number(segment)];
+      continue;
+    }
     current = (current as Record<string, unknown>)[segment];
   }
   return current;
@@ -898,7 +1308,9 @@ function readableScalar(value: unknown, depth = 0): string {
     return "";
   }
   if (typeof value === "object") {
-    for (const item of Object.values(value as Record<string, unknown>)) {
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (NOISE_PAYLOAD_KEYS.has(key.toLowerCase())) continue;
+      if (typeof item === "boolean") continue;
       const found = readableScalar(item, depth + 1);
       if (found) return found;
     }

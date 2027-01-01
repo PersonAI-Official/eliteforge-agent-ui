@@ -10,7 +10,7 @@ import { isChatCancellationError } from "./errorPresentation";
 import { metadataRecordWith } from "./eventMetadata";
 import { parseChatRunDiagnostic } from "./runDiagnostic";
 import { parseCompactionBlocks, type ChatCompactionBlock } from "./compaction";
-import { isValidToolIdentifier, parseToolPayload, presentToolCall, unwrapGatewayToolCall } from "./toolPresentation";
+import { extractCommandText, isValidToolIdentifier, parseToolPayload, presentToolCall, unwrapGatewayToolCall } from "./toolPresentation";
 import type {
   ChatAguiStreamEvent,
   ChatDebugOptions,
@@ -637,18 +637,20 @@ function commandArgumentPreview(value: string, shellScript = false) {
  */
 export function toolCommandLinePreview(rawToolName: string, rawArgs: unknown, maxLength = 180) {
   const { toolName, args } = unwrapGatewayToolCall(rawToolName, rawArgs);
-  if (toolName.trim().toLowerCase() !== "bash_exec") return "";
-  const payload = parseToolPayload(args);
-  const command = typeof payload?.command === "string" ? payload.command.trim() : "";
-  if (!command) return "";
-  const commandArgs = Array.isArray(payload?.args)
-    ? payload.args.filter((value): value is string => typeof value === "string")
-    : [];
-  const parts = [command];
-  commandArgs.forEach((value, index) => {
-    parts.push(commandArgumentPreview(value, commandArgs[index - 1] === "-c"));
-  });
-  return truncateLabel(parts.join(" "), maxLength);
+  const normalized = toolName.trim().toLowerCase().replace(/[.-]/g, "_");
+  if (!/^(?:command_exec|command_execution|bash_exec|system_command_exec)$/.test(normalized)) return "";
+  const rootPayload = parseToolPayload(args);
+  if (!rootPayload) return "";
+  const targetPayload = Array.isArray(rootPayload.items) && rootPayload.items.length === 1 && Object.keys(rootPayload).length === 1
+    ? parseToolPayload(rootPayload.items[0])
+    : rootPayload;
+  const extracted = extractCommandText(targetPayload);
+  if (!extracted) return "";
+  const firstLine = extracted
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line && !line.startsWith("#")) ?? extracted;
+  return truncateLabel(firstLine.replace(/\s+/g, " ").trim(), maxLength);
 }
 
 /**

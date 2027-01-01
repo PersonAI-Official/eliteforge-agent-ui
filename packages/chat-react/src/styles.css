@@ -1229,9 +1229,41 @@
 .ef-chat__tool-title-row {
   display: flex;
   min-width: 0;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.ef-chat__tool-action {
+  flex-shrink: 0;
+  font-weight: 500;
+  color: var(--agent-ui-chat-text);
+  white-space: nowrap;
+}
+
+.ef-chat__tool-action--nested {
+  font-weight: 400;
+  color: var(--agent-ui-chat-text-muted);
+}
+
+.ef-chat__tool-target {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--agent-ui-chat-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 0.9em;
+  color: var(--agent-ui-chat-text-muted);
+}
+
+.ef-chat__tool-meta {
+  flex-shrink: 0;
+  font-family: var(--agent-ui-chat-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 0.82em;
+  color: var(--agent-ui-chat-text-muted);
+  opacity: 0.72;
+  white-space: nowrap;
 }
 
 .ef-chat__tool-title {

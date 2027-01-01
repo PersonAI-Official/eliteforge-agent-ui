@@ -21,6 +21,7 @@ import {
   type ActionHandler,
   type RenderContext,
 } from "@personai/agent-ui-a2ui-core";
+import { createDefaultRNRegistry, DetailsView } from "./statistics";
 
 export type A2UIStyle = Record<string, unknown>;
 
@@ -730,7 +731,11 @@ function renderContainer(
     flexDirection: hasClass(props, "a2ui-row") || tag === "tr" ? "row" : "column",
     minWidth: 0,
   };
-  if (hasClass(props, "a2ui-row")) base.gap = theme.spacing / 2;
+  if (hasClass(props, "a2ui-row")) {
+    base.gap = theme.spacing / 2;
+    base.flexWrap = "wrap";
+    base.alignItems = "center";
+  }
   if (hasClass(props, "a2ui-column")) base.gap = theme.spacing / 2;
   if (hasClass(props, "a2ui-list")) {
     base.gap = theme.spacing / 2;
@@ -858,6 +863,10 @@ function makeElement(
       </View>
     );
   }
+  if (tag === "details") {
+    const [summary, ...rest] = children;
+    return <DetailsView summary={summary} body={rest} theme={theme} />;
+  }
   if (tag === "progress") return renderProgress(props, theme, style);
   if (tag === "svg") {
     if (hasClass(props, "a2ui-interaction-icon")) return null;
@@ -917,6 +926,11 @@ export function A2UISurface({
   testID,
 }: A2UISurfaceProps): ReactNode {
   useA2UIClient(client);
+  const mergedTheme = mergeTheme(theme);
+  const registry = {
+    ...createDefaultRNRegistry(mergedTheme),
+    ...(components ?? {}),
+  };
   return renderSurface(
     client,
     surfaceId,
@@ -925,9 +939,9 @@ export function A2UISurface({
       scrollable,
       style,
       testID,
-      theme: mergeTheme(theme),
+      theme: mergedTheme,
     }),
-    components,
+    registry,
     onAction,
   ) as ReactNode;
 }

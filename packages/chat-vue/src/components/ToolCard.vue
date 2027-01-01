@@ -10,11 +10,10 @@ import {
 } from "lucide-vue-next";
 import {
   toolOperationDetails,
-  toolCommandCountLabel,
+  presentToolCall,
   hasPendingBatchItems,
   interactionToolSummary,
   toolCompactLabel,
-  toolDisplayName,
   toolBatchOutcome,
   toolResultErrorText,
   toolResultIsError,
@@ -126,7 +125,7 @@ function operationErrorText(index: number) {
   const outcome = operationOutcome(index);
   return outcome ? (outcome.failed ? outcome.errorText : undefined) : (index === 0 ? topLevelErrorText.value : undefined);
 }
-const commandCountLabel = computed(() => toolCommandCountLabel(props.card.toolName, props.card.args, presentationLocale.value));
+const presentation = computed(() => presentToolCall(props.card.toolName, props.card.args, { locale: presentationLocale.value }));
 const toolCopy = computed(() => ({
   completed: (name: string) => name,
   running: (name: string) => name,
@@ -136,11 +135,12 @@ const toolCopy = computed(() => ({
 // A host-provided name still wins unless it only echoes the raw tool id; the
 // presenter parses and appends the subject.
 const hostToolName = computed(() => props.labels?.tool?.resolveName?.(props.card.toolName, props.card.args));
+const isSubagentRow = computed(() => props.card.subagentName !== undefined || (subagentDispatch.value && props.card.toolCallId.startsWith("subagent:")));
 const toolName = computed(() => hostToolName.value
   ? toolCompactLabel(props.card.toolName, props.card.args, hostToolName.value, presentationLocale.value)
-  : toolDisplayName(props.card.toolName, props.card.args, undefined, presentationLocale.value));
+  : presentation.value.title);
 const toolLabel = computed(() => {
-  if (props.card.subagentName !== undefined || subagentDispatch.value && props.card.toolCallId.startsWith("subagent:")) {
+  if (isSubagentRow.value) {
     const name = props.card.subagentName ?? "";
     return subagentDispatchedLabel(name);
   }
@@ -155,6 +155,11 @@ const nestedToolLabel = computed(
     ? toolLabel.value
     : toolCompactLabel(props.card.toolName, props.card.args, toolName.value, presentationLocale.value),
 );
+const toolTitle = computed(() => (
+  props.nested || (props.compact && nestedToolLabel.value !== toolName.value) ? nestedToolLabel.value : toolLabel.value
+));
+const useStructuredRow = computed(() => !isSubagentRow.value && !hostToolName.value);
+const rowTooltip = computed(() => isSubagentRow.value ? toolLabel.value : (presentation.value.tooltip || toolTitle.value));
 
 watch(
   [running, complete],
@@ -227,8 +232,20 @@ function subagentDispatchedLabel(name: string) {
           <Terminal v-else :size="14" />
         </span>
         <span class="ef-chat__tool-toggle-text">
-          <span class="ef-chat__tool-title-row">
+          <span class="ef-chat__tool-title-row" :title="rowTooltip">
+            <template v-if="useStructuredRow">
+              <span :class="cx('ef-chat__tool-action', props.nested && 'ef-chat__tool-action--nested')">
+                {{ presentation.action }}
+              </span>
+              <span v-if="presentation.target" class="ef-chat__tool-target">
+                {{ presentation.target }}
+              </span>
+              <span v-if="presentation.meta" class="ef-chat__tool-meta">
+                {{ presentation.meta }}
+              </span>
+            </template>
             <span
+              v-else
               :class="
                 cx(
                   'ef-chat__tool-title',
@@ -236,7 +253,7 @@ function subagentDispatchedLabel(name: string) {
                 )
               "
             >
-              {{ commandCountLabel ?? (props.nested || (props.compact && nestedToolLabel !== toolName) ? nestedToolLabel : toolLabel) }}
+              {{ toolTitle }}
             </span>
           </span>
         </span>

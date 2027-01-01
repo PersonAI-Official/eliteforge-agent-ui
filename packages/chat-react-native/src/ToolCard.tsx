@@ -4,9 +4,8 @@ import {
   detectToolPresentationLocale,
   hasPendingBatchItems,
   interactionToolSummary,
-  toolCommandCountLabel,
+  presentToolCall,
   toolCompactLabel,
-  toolDisplayName,
   toolOperationDetails,
   toolBatchOutcome,
   toolResultErrorText,
@@ -105,16 +104,15 @@ export function ToolCard({
     labels?.preparing,
     labels?.responding,
   ]);
+  const presentation = useMemo(
+    () => presentToolCall(toolName, args, { locale: presentationLocale }),
+    [toolName, args, presentationLocale],
+  );
   const toolCopy = labels?.tool;
   const hostToolName = toolCopy?.resolveName?.(toolName, args);
   const resolvedToolName = hostToolName
     ? toolCompactLabel(toolName, args, hostToolName, presentationLocale)
-    : toolDisplayName(toolName, args, undefined, presentationLocale);
-  const commandCountLabel = toolCommandCountLabel(
-    toolName,
-    args,
-    presentationLocale,
-  );
+    : presentation.title;
   const interactionInfo = useMemo(
     () => interactionToolSummary(toolName, args),
     [toolName, args],
@@ -136,7 +134,8 @@ export function ToolCard({
     status === "Running" || status === "Waiting" || status === "Pending";
   const complete = !running && (status === "Completed" || status === "Failed" || status === "NotExecuted" || (!partial && Boolean(result)));
   const subagentDispatch = toolName.toLowerCase() === "agent_spawn";
-  const toolLabel = subagentName !== undefined || (subagentDispatch && toolCallId.startsWith("subagent:"))
+  const isSubagentRow = subagentName !== undefined || (subagentDispatch && toolCallId.startsWith("subagent:"));
+  const toolLabel = isSubagentRow
     ? subagentDispatchedLabel(subagentName || "", labels)
     : explicitStatusLabel
       ? resolvedToolName
@@ -146,7 +145,8 @@ export function ToolCard({
   const nestedToolLabel = subagentName !== undefined
     ? toolLabel
     : toolCompactLabel(toolName, args, resolvedToolName, presentationLocale);
-  const title = commandCountLabel ?? (nested || (compact && nestedToolLabel !== resolvedToolName) ? nestedToolLabel : toolLabel);
+  const title = nested || (compact && nestedToolLabel !== resolvedToolName) ? nestedToolLabel : toolLabel;
+  const useStructuredRow = !isSubagentRow && !hostToolName;
   const topLevelErrorText = useMemo(
     () => !batchOutcome && failed ? toolResultErrorText(result, { requireErrorFlag: status !== "Failed" && !statusFailed }) : undefined,
     [batchOutcome, failed, result, status, statusFailed],
@@ -196,12 +196,50 @@ export function ToolCard({
         >
           {nested && !complete ? "•" : partialFailed ? "!" : failed ? "✕" : complete ? "✓" : "•"}
         </Text>
-        <Text
-          numberOfLines={2}
-          style={[chatTextStyle(theme), { flex: 1 }, nested ? { fontSize: 13 } : null]}
-        >
-          {title}
-        </Text>
+        {useStructuredRow ? (
+          <View style={{ alignItems: "baseline", flex: 1, flexDirection: "row", gap: 6, overflow: "hidden" }}>
+            <Text
+              numberOfLines={1}
+              style={[
+                chatTextStyle(theme),
+                { flexShrink: 0, fontWeight: nested ? "400" : "500" },
+                nested ? { color: theme.mutedTextColor, fontSize: 13 } : null,
+              ]}
+            >
+              {presentation.action}
+            </Text>
+            {presentation.target ? (
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                style={[
+                  chatTextStyle(theme),
+                  { color: theme.mutedTextColor, flexShrink: 1, fontFamily: "monospace", fontSize: nested ? 12 : 13 },
+                ]}
+              >
+                {presentation.target}
+              </Text>
+            ) : null}
+            {presentation.meta ? (
+              <Text
+                numberOfLines={1}
+                style={[
+                  chatMetaTextStyle(theme),
+                  { flexShrink: 0, fontFamily: "monospace", opacity: 0.72 },
+                ]}
+              >
+                {presentation.meta}
+              </Text>
+            ) : null}
+          </View>
+        ) : (
+          <Text
+            numberOfLines={2}
+            style={[chatTextStyle(theme), { flex: 1 }, nested ? { fontSize: 13 } : null]}
+          >
+            {title}
+          </Text>
+        )}
         {expandable ? (
           <Text style={{ color: theme.mutedTextColor, fontSize: 12 }}>
             {expanded ? "▾" : "▸"}
