@@ -6,6 +6,10 @@ export * from "./ChatRuntimeWindow";
 export * from "./ChatWindow";
 
 export { ChatA2UI } from "./ChatA2UI";
+export {
+  ChatA2uiResultPanel,
+  type ChatA2uiResultPanelProps,
+} from "./ChatA2uiResultPanel";
 export { ChatArtifacts } from "./ChatArtifacts";
 export {
   McpElicitationCard,

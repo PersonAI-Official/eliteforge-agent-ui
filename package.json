@@ -1,7 +1,7 @@
 {
   "license": "SEE LICENSE IN LICENSE",
   "name": "eliteforge-agent-ui",
-  "version": "1.0.0-preview.63",
+  "version": "1.0.0-preview.64",
   "private": true,
   "type": "module",
   "packageManager": "npm@11.19.1",

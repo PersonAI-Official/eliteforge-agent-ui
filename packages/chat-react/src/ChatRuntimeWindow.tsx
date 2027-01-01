@@ -3,7 +3,13 @@ import type { ComposerReactProps } from "@personai/agent-ui-composer-react";
 import type { ChatGoalIndicatorProps } from "./ChatGoalIndicator";
 import { contextCompactionInProgress, historyCompactionEvents } from "@personai/agent-ui-chat-core";
 import type { ChatAnnotation } from "@personai/agent-ui-chat-core";
-import { ChatA2uiSession, AGENT_CATALOG_ID, type ChatA2uiActionHandler as ActionHandler } from "@personai/agent-ui-chat-core";
+import {
+  ChatA2uiSession,
+  AGENT_CATALOG_ID,
+  extractA2uiSurfaceTitle,
+  type ChatA2uiActionHandler as ActionHandler,
+  type ChatA2uiResultView,
+} from "@personai/agent-ui-chat-core";
 import {
   chatErrorPresentation,
   requestedSkillsFromDraft,
@@ -183,6 +189,12 @@ export interface ChatRuntimeWindowProps {
   renderToolResult?: ChatPanelProps["renderToolResult"];
   /** Renders host content directly below every normal message, after the action row. */
   renderMessageAddon?: ChatPanelProps["renderMessageAddon"];
+  /** "external": result surfaces are omitted from the transcript for host rendering. Defaults to "inline". */
+  a2uiResultPlacement?: "inline" | "external";
+  /** Syncs the session's latest result surface, action dispatcher, and busy state to the host. */
+  onA2uiResultChange?: (view: ChatA2uiResultView | null) => void;
+  /** Called once when a live run ends with a newer result surface revision than last announced. */
+  onA2uiResultReady?: (surfaceId: string, revision: number) => void;
 }
 
 function presentationReadHealthId(sessionId: string, runId: string) {
@@ -273,6 +285,9 @@ export function ChatRuntimeWindow({
   renderMessageActions,
   renderToolResult,
   renderMessageAddon,
+  a2uiResultPlacement = "inline",
+  onA2uiResultChange,
+  onA2uiResultReady,
 }: ChatRuntimeWindowProps) {
   const activeAdapter = useMemo(
     () => adapter ?? createMockChatAdapter(),
@@ -293,11 +308,39 @@ export function ChatRuntimeWindow({
   }
   const a2uiSession = a2uiSessionRef.current;
   const [a2uiEpoch, setA2uiEpoch] = useState(0);
+  const announcedA2uiResultRef = useRef<{ sessionId: string; revision: number }>({ sessionId: "", revision: -1 });
+  const onA2uiResultReadyRef = useRef(onA2uiResultReady);
+  onA2uiResultReadyRef.current = onA2uiResultReady;
+  const onA2uiResultChangeRef = useRef(onA2uiResultChange);
+  onA2uiResultChangeRef.current = onA2uiResultChange;
+  const announceA2uiResult = useCallback((runtime = a2uiSessionRef.current) => {
+    if (!runtime?.sessionId) return;
+    const latest = runtime.latestResultSurface();
+    if (!latest) return;
+    if (announcedA2uiResultRef.current.sessionId !== runtime.sessionId) {
+      announcedA2uiResultRef.current = { sessionId: runtime.sessionId, revision: -1 };
+    }
+    if (latest.revision > announcedA2uiResultRef.current.revision) {
+      announcedA2uiResultRef.current.revision = latest.revision;
+      onA2uiResultReadyRef.current?.(latest.surfaceId, latest.revision);
+    }
+  }, []);
   useEffect(() => a2uiSession.client.subscribe(() => setA2uiEpoch(value => value + 1)), [a2uiSession]);
   const reloadA2ui = useCallback(async (runtime = a2uiSession) => {
     if (!runtime.sessionId || !activeAdapter.loadA2uiState) return;
     const state = await activeAdapter.loadA2uiState(runtime.sessionId);
     runtime.hydrate(state);
+    if (announcedA2uiResultRef.current.sessionId !== runtime.sessionId) {
+      announcedA2uiResultRef.current = {
+        sessionId: runtime.sessionId,
+        revision: runtime.latestResultSurface()?.revision ?? -1,
+      };
+    } else if (!sendingRef.current) {
+      const latestRevision = runtime.latestResultSurface()?.revision ?? -1;
+      if (latestRevision > announcedA2uiResultRef.current.revision) {
+        announcedA2uiResultRef.current.revision = latestRevision;
+      }
+    }
   }, [a2uiSession, activeAdapter]);
   useEffect(() => { void reloadA2ui().catch(error => onError(String(error), runtimeText("A2UI state failed"))); }, [reloadA2ui]);
   const receiveA2ui = (event: ChatAguiStreamEvent) => {
@@ -308,7 +351,13 @@ export function ChatRuntimeWindow({
     }
     catch (error) { onError(String(error), runtimeText("A2UI presentation failed")); void reloadA2ui(runtime).catch(() => {}); }
   };
-  const presentedMessages = useMemo(() => mergeChatMessagesChronologically(messages, a2uiSession.messages()), [messages, a2uiSession, a2uiEpoch]);
+  const presentedMessages = useMemo(
+    () => mergeChatMessagesChronologically(
+      messages,
+      a2uiSession.messages({ excludeResult: a2uiResultPlacement === "external" }),
+    ),
+    [messages, a2uiSession, a2uiEpoch, a2uiResultPlacement],
+  );
 
   const [historySnapshot, setHistorySnapshot] = useState<SessionHistory | null>(null);
   const historySnapshotRef = useRef<SessionHistory | null>(null);
@@ -1504,6 +1553,7 @@ export function ChatRuntimeWindow({
       setMessages((current) => textStream.settle(
         current, result.messages, [optimisticUserCode, optimisticAssistantCode], result.run,
       ));
+      announceA2uiResult(a2uiSessionRef.current);
       completedSession = result.session;
       completedRunId = result.run.runId;
       completed = currentStreamAbortReason(abortController) === "none"
@@ -1564,6 +1614,7 @@ export function ChatRuntimeWindow({
           }]);
           setLiveAguiAnchorMessageCodes((current) => ({ ...current, [runId]: optimisticUserCode }));
         }
+        if (stillViewingSession) announceA2uiResult(a2uiSessionRef.current);
         if (!aguiEnabled || !knownNativeFailure) {
           setSubmissionError(errorMessage);
           onError(errorMessage, runtimeText("Chat send failed"));
@@ -1634,6 +1685,7 @@ export function ChatRuntimeWindow({
       setMessages(current => textStream.settle(current, result.messages, [], result.run));
       setSession(result.session);
       setUserInputRequest(result.userInputRequest?.status === "Pending" ? result.userInputRequest : null);
+      announceA2uiResult(a2uiSessionRef.current);
       onA2UIAction?.(message, metadata, context);
       void refreshCompletedTurn(result.session.sessionId, result.run.runId, epoch);
       void reloadA2ui().catch(error => onError(String(error), runtimeText("A2UI recovery failed")));
@@ -1646,6 +1698,29 @@ export function ChatRuntimeWindow({
       abortRef.current = null; activeRunCodeRef.current = ""; setSendingState(false); setActiveRunCode("");
     });
   };
+  const handleA2uiActionRef = useRef<ActionHandler>(handleA2uiAction);
+  handleA2uiActionRef.current = handleA2uiAction;
+  const dispatchA2uiAction = useCallback<ActionHandler>((message, metadata, context) => {
+    handleA2uiActionRef.current(message, metadata, context);
+  }, []);
+  const a2uiResultBusy = runActive || Boolean(userInputRequest) || session?.status === "ARCHIVED";
+  useEffect(() => {
+    const notify = onA2uiResultChangeRef.current;
+    if (!notify) return;
+    if (!a2uiSession.sessionId) {
+      notify(null);
+      return;
+    }
+    const surface = a2uiSession.latestResultSurface();
+    notify({
+      session: a2uiSession,
+      surface,
+      title: extractA2uiSurfaceTitle(surface),
+      dispatchAction: dispatchA2uiAction,
+      busy: a2uiResultBusy,
+    });
+  }, [a2uiSession, a2uiEpoch, a2uiResultBusy, dispatchA2uiAction, onA2uiResultChange]);
+  useEffect(() => () => { onA2uiResultChangeRef.current?.(null); }, []);
 
   async function handleArtifactAction(message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) {
     if (action === "preview") return;
@@ -1779,6 +1854,7 @@ export function ChatRuntimeWindow({
       setLiveAguiPending(false);
       setLiveAguiPendingAnchorMessageCode("");
       setLiveAguiAnchorMessageCodes({});
+      announceA2uiResult(a2uiSessionRef.current);
       void refreshCompletedTurn(result.session.sessionId, result.run.runId, presentationEpoch);
     } catch (error) {
       if (activeSessionCodeRef.current !== submittedSessionId) return;

@@ -1,6 +1,6 @@
 import type { ComposerVueProps } from "@personai/agent-ui-composer-vue";
 import type { MessageSender } from "@personai/agent-ui-chat-core";
-import type { ChatA2uiActionHandler as ActionHandler, ChatA2uiSession } from "@personai/agent-ui-chat-core";
+import type { ChatA2uiActionHandler as ActionHandler, ChatA2uiResultView, ChatA2uiSession } from "@personai/agent-ui-chat-core";
 import type { ChatMessageAddonContext, ChatToolResultRenderContext } from "@personai/agent-ui-chat-core";
 import type { VNode } from "vue";
 export type { ChatMessageAddonContext, ChatToolResultRenderContext } from "@personai/agent-ui-chat-core";
@@ -196,6 +196,12 @@ export interface ChatRuntimeWindowProps {
   showAttachmentControl?: boolean;
   showHeader?: boolean;
   showHistoryRail?: boolean;
+  /** "external": result surfaces are omitted from the transcript for host rendering. Defaults to "inline". */
+  a2uiResultPlacement?: "inline" | "external";
+  /** Syncs the session's latest result surface, action dispatcher, and busy state to the host. */
+  onA2uiResultChange?: (view: ChatA2uiResultView | null) => void;
+  /** Called once when a live run ends with a newer result surface revision than last announced. */
+  onA2uiResultReady?: (surfaceId: string, revision: number) => void;
   onWindowStateChange?: (state: ChatFloatingState) => void;
   windowState?: ChatFloatingState;
 }

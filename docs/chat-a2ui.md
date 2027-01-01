@@ -34,16 +34,28 @@ A2UI 是可选能力。宿主安装 Framework 的 `A2uiPack`，Agent 选择对�
 
 可使用两个生成工具：
 
-- `a2ui_publish`：发布、更新、删除普通卡片，创建时明确选择 `Display` 或 `Reusable`。
-- `a2ui_request_input`：发布 `SubmitOnce` 表单，提供答案 Schema，绑定真实 interaction，提交后恢复原运行。
+- `a2ui_publish`：发布、更新、删除普通卡片，创建时明确选择 `Display` 或 `Reusable`，并必填 `placement`（`"result"` 为交付成果，`"process"` 为过程卡片）。
+- `a2ui_request_input`：发布 `SubmitOnce` 表单，提供答案 Schema，绑定真实 interaction，提交后恢复原运行；固定为过程数据（省略 `placement`）。
 
-Agent 提交标准 JSON 信封：`createSurface`、`updateComponents`、`updateDataModel`、`deleteSurface`。插件校验通过并完成持久化后，才发送流事件。生命周期、版本和归属存放在 Framework 元数据中，不改写标准信封。
+Agent 提交标准 JSON 信封：`createSurface`、`updateComponents`、`updateDataModel`、`deleteSurface`。插件校验通过并完成持久化后，才发送流事件。生命周期、`placement`、版本和归属存放在 Framework 元数据中，不改写标准信封。
 
-| 生命周期 | 用途 | 用户提交后的行为 |
-| --- | --- | --- |
-| Display | 报告、状态展示 | 只读，Agent 可更新 |
-| SubmitOnce | 一次性表单、提问、审批 | 恢复原运行，已处理后只读 |
-| Reusable | 查询、筛选、参数调整 | 每次操作启动新一轮，Agent 可更新原卡片 |
+| 生命周期 | placement | 用途 | 用户提交后的行为 |
+| --- | --- | --- | --- |
+| Display | `result` / `process` | 报告、状态展示 | 只读，Agent 可更新 |
+| SubmitOnce | 固定 `process`（不可传入） | 一次性表单、提问、审批 | 恢复原运行，已处理后只读 |
+| Reusable | `result` / `process` | 查询、筛选、可交互看板、参数调整 | 每次操作启动新一轮，Agent 可更新原卡片 |
+
+`placement` 与 `mode` 正交：带筛选表单、下拉框或输入框的指标看板仍可使用 `mode: "Reusable"` + `placement: "result"`。
+
+## 成果卡片与外置展示
+
+`ChatRuntimeWindow`（React 与 Vue 行为一致）新增可选参数：
+
+- `a2uiResultPlacement?: "inline" | "external"`（默认 `"inline"`）：为 `"external"` 时，`placement === "result"` 的 surface 不再出现在聊天消息流中，由宿主在侧栏/画布中展示。
+- `onA2uiResultChange?: (view: ChatA2uiResultView | null) => void`：当会话最新 result surface、标题、busy 状态或动作派发器变化时同步给宿主。
+- `onA2uiResultReady?: (surfaceId: string, revision: number) => void`：仅在本次实时运行结束且最新 result surface 的 `revision` 高于上次已通知版本时触发一次；历史加载、刷新与切换会话不触发。
+
+`ChatA2uiSession` 提供 `resultSurfaces()`、`latestResultSurface()`、`messages({ excludeResult })`，React 包导出 `ChatA2uiResultPanel` 供宿主复用 `A2UISurface` 渲染最新成果卡片。
 
 卡片使用 Catalog 中声明的组件，例如 Column、Text、TextField、Button。原生 `ask_user` 和工具审批由 Framework 投影成 QuestionCard、ApprovalCard；两种组件都有 React、Vue 实现。模型自行生成的审批外观不能获得工具执行权限。
 

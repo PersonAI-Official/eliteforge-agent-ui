@@ -13,7 +13,10 @@ import {
   createSteerWorkSegmentEvents,
   requestedSkillsFromDraft,
   applyMessageProvenance,
-  ChatA2uiSession, AGENT_CATALOG_ID, type ChatA2uiActionHandler,
+  ChatA2uiSession,
+  AGENT_CATALOG_ID,
+  extractA2uiSurfaceTitle,
+  type ChatA2uiActionHandler,
   historyMessages,
   historyEventRunId,
   historyUserInputRequests,
@@ -115,6 +118,9 @@ const props = withDefaults(defineProps<ChatRuntimeWindowProps>(), {
   createSendInput: undefined,
   showAttachmentControl: true,
   showHeader: undefined,
+  a2uiResultPlacement: "inline",
+  onA2uiResultChange: undefined,
+  onA2uiResultReady: undefined,
   onWindowStateChange: undefined,
   windowState: undefined,
 });
@@ -143,15 +149,62 @@ const messages = ref<ChatMessage[]>([]);
 const artifactStates = ref<Record<string, "pending" | "failed">>({});
 const a2uiSession = shallowRef(new ChatA2uiSession(session.value?.sessionId ?? ""));
 const a2uiEpoch = ref(0);
+let announcedA2uiResult: { sessionId: string; revision: number } = { sessionId: "", revision: -1 };
+function announceA2uiResult(runtime = a2uiSession.value) {
+  if (!runtime.sessionId) return;
+  const latest = runtime.latestResultSurface();
+  if (!latest) return;
+  if (announcedA2uiResult.sessionId !== runtime.sessionId) {
+    announcedA2uiResult = { sessionId: runtime.sessionId, revision: -1 };
+  }
+  if (latest.revision > announcedA2uiResult.revision) {
+    announcedA2uiResult = { sessionId: runtime.sessionId, revision: latest.revision };
+    props.onA2uiResultReady?.(latest.surfaceId, latest.revision);
+  }
+}
+function syncA2uiBaseline(runtime: ChatA2uiSession) {
+  const latestRevision = runtime.latestResultSurface()?.revision ?? -1;
+  if (announcedA2uiResult.sessionId !== runtime.sessionId) {
+    announcedA2uiResult = { sessionId: runtime.sessionId, revision: latestRevision };
+  } else if (!sending.value && latestRevision > announcedA2uiResult.revision) {
+    announcedA2uiResult = { sessionId: runtime.sessionId, revision: latestRevision };
+  }
+}
 watch(() => session.value?.sessionId, (id, _, cleanup) => {
   artifactStates.value = {};
-  const runtime = new ChatA2uiSession(id ?? ""); a2uiSession.value = runtime;
+  const runtime = new ChatA2uiSession(id ?? "");
+  a2uiSession.value = runtime;
+  announcedA2uiResult = { sessionId: id ?? "", revision: -1 };
   cleanup(runtime.client.subscribe(() => a2uiEpoch.value++));
-  if (id && activeAdapter.value.loadA2uiState) void activeAdapter.value.loadA2uiState(id).then(s => runtime.hydrate(s)).catch(e => props.onError?.(String(e), runtimeText("A2UI state failed")));
+  if (id && activeAdapter.value.loadA2uiState) {
+    void activeAdapter.value.loadA2uiState(id)
+      .then(s => { runtime.hydrate(s); syncA2uiBaseline(runtime); })
+      .catch(e => props.onError?.(String(e), runtimeText("A2UI state failed")));
+  }
 }, {immediate: true, flush: "sync"});
-async function reloadA2ui() { const runtime = a2uiSession.value; if (runtime.sessionId && activeAdapter.value.loadA2uiState) runtime.hydrate(await activeAdapter.value.loadA2uiState(runtime.sessionId)); }
-function receiveA2ui(event: ChatAguiStreamEvent) { try { if (!a2uiSession.value.applyEvent(event)) void reloadA2ui().catch(e => props.onError?.(String(e), runtimeText("A2UI recovery failed"))); } catch(e) { props.onError?.(String(e), runtimeText("A2UI presentation failed")); void reloadA2ui().catch(() => {}); } }
-const presentedMessages = computed(() => { void a2uiEpoch.value; return applyMessageProvenance(mergeChatMessagesChronologically(messages.value, a2uiSession.value.messages()).filter((message) => message.sessionId === session.value?.sessionId), [...protocolEvents.value, ...liveAguiEvents.value]); });
+async function reloadA2ui() {
+  const runtime = a2uiSession.value;
+  if (runtime.sessionId && activeAdapter.value.loadA2uiState) {
+    runtime.hydrate(await activeAdapter.value.loadA2uiState(runtime.sessionId));
+    syncA2uiBaseline(runtime);
+  }
+}
+function receiveA2ui(event: ChatAguiStreamEvent) {
+  try {
+    if (!a2uiSession.value.applyEvent(event)) void reloadA2ui().catch(e => props.onError?.(String(e), runtimeText("A2UI recovery failed")));
+    else if (event.type === "CUSTOM" && event.name === "agent.a2ui" && (!event.threadId || event.threadId === a2uiSession.value.sessionId)) a2uiEpoch.value++;
+  } catch(e) { props.onError?.(String(e), runtimeText("A2UI presentation failed")); void reloadA2ui().catch(() => {}); }
+}
+const presentedMessages = computed(() => {
+  void a2uiEpoch.value;
+  return applyMessageProvenance(
+    mergeChatMessagesChronologically(
+      messages.value,
+      a2uiSession.value.messages({ excludeResult: props.a2uiResultPlacement === "external" }),
+    ).filter((message) => message.sessionId === session.value?.sessionId),
+    [...protocolEvents.value, ...liveAguiEvents.value],
+  );
+});
 const streamingAssistantMessageCode = ref<string | null>(null);
 const agentReplySpeed = computed(
   () => props.agentReplySpeed ?? defaultAssistantReplySpeed,
@@ -1272,6 +1325,7 @@ async function runMessage(
           liveAguiEvents.value = liveAguiEvents.value.filter(event => event.runId !== result.run.runId);
         }
         completedSession = result.session;
+        announceA2uiResult(a2uiSession.value);
         completed = autoDrainEpochRef.value === autoDrainEpoch;
       }
     }
@@ -1344,6 +1398,7 @@ async function runMessage(
       }
     }
     if (settlement.canCommit && !isRunAlreadyActiveError(error)) {
+      announceA2uiResult(a2uiSession.value);
       const message =
         error instanceof Error ? error.message : runtimeText("Chat send failed");
       reportError(message, runtimeText("Chat send failed"));
@@ -1677,10 +1732,32 @@ const handleA2uiAction: ChatA2uiActionHandler = (message, metadata, context) => 
     assistantReplyQueue.flush();
     messages.value = textStream.settle(messages.value, result.messages, [], result.run); session.value = result.session;
     userInputRequest.value = result.userInputRequest?.status === "Pending" ? result.userInputRequest : null;
+    announceA2uiResult(a2uiSession.value);
     props.onA2UIAction?.(message, metadata, context);
     const [nextMessages, nextAudits, nextProtocol, nextRequests, nextHistory] = await readPresentation(current.sessionId); if (session.value?.sessionId !== current.sessionId || activeObserverRef.value !== observer) return; messages.value = preserveSteerInterrupted(messages.value, nextMessages); aguiEvents.value=nextAudits; protocolEvents.value=nextProtocol; userInputRequests.value=nextRequests; userInputRequest.value=nextRequests.find(r=>r.status === "Pending") ?? null; acceptHistory(nextHistory); await reloadA2ui();
   }).catch(e => props.onError?.(String(e), runtimeText("A2UI action failed"))).finally(() => { if(activeObserverRef.value === observer) {assistantReplyQueue.flush(); streamingAssistantMessageCode.value = null; activeObserverRef.value = null; sending.value = false; activeRunCode.value = "";} });
 };
+const a2uiResultBusy = computed(() => runActive.value || Boolean(userInputRequest.value) || session.value?.status === "ARCHIVED");
+watch(
+  [a2uiSession, a2uiEpoch, a2uiResultBusy, () => props.onA2uiResultChange],
+  ([runtime, , busy, notify]) => {
+    if (!notify) return;
+    if (!runtime.sessionId) {
+      notify(null);
+      return;
+    }
+    const surface = runtime.latestResultSurface();
+    notify({
+      session: runtime,
+      surface,
+      title: extractA2uiSurfaceTitle(surface),
+      dispatchAction: handleA2uiAction,
+      busy,
+    });
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => { props.onA2uiResultChange?.(null); });
 async function handleArtifactAction(message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) {
   if (action === "preview") return;
   const current = session.value;
@@ -1848,6 +1925,7 @@ async function handleAnswerUserInput(answers: ChatUserInputAnswer[]) {
     }
     liveAguiPending.value = false;
     liveAguiPendingAnchorMessageCode.value = "";
+    announceA2uiResult(a2uiSession.value);
     await refreshActiveRun(activeSession.sessionId, undefined, false).catch(() => undefined);
   } catch (error) {
     if (activeSessionCodeRef.value !== activeSession.sessionId) return;
