@@ -21,7 +21,7 @@ import {
   type ChatMessage,
   type AsyncTaskNotice,
 } from "@personai/agent-ui-chat-core/headless";
-import { A2UIClient, A2UIRenderer } from "@personai/agent-ui-a2ui-react-native";
+import { A2UIClient, A2UISurface } from "@personai/agent-ui-a2ui-react-native";
 import { ArtifactList } from "./ArtifactList";
 import { InteractionReceipt } from "./InteractionReceipt";
 import { Markdown } from "./Markdown";
@@ -116,22 +116,42 @@ function MessageA2UI({
     message.a2ui?.surfaceIds ?? Object.keys(client.getSnapshot().surfaces);
   if (!surfaceIds.length) return null;
   return (
-    <View style={{ alignSelf: "stretch", marginTop: 6 }}>
-      <A2UIRenderer
-        client={client}
-        onAction={(action, metadata) => {
-          const surface = runtime?.getSurface(action.action.surfaceId);
-          onA2UIAction?.(
-            action,
-            runtime && surface ? runtime.metadata(surface.ownerAgentId) : metadata,
-            surface
-              ? { messageId: message.messageId, sessionId: message.sessionId, surface }
-              : undefined,
-          );
-        }}
-        surfaceIds={surfaceIds}
-        theme={theme}
-      />
+    <View style={{ alignSelf: "stretch", gap: theme.spacing, marginTop: 6 }}>
+      {surfaceIds.map((surfaceId) => {
+        const surface = runtime?.getSurface(surfaceId);
+        const readOnly =
+          message.channel === "history" || surface?.mode === "Display";
+        return (
+          <A2UISurface
+            client={client}
+            key={surfaceId}
+            onAction={
+              readOnly
+                ? undefined
+                : (action, metadata) => {
+                    const current = runtime?.getSurface(surfaceId);
+                    if (current?.mode === "Display") return;
+                    onA2UIAction?.(
+                      action,
+                      runtime && current
+                        ? runtime.metadata(current.ownerAgentId)
+                        : metadata,
+                      current
+                        ? {
+                            messageId: message.messageId,
+                            sessionId: message.sessionId,
+                            surface: current,
+                          }
+                        : undefined,
+                    );
+                  }
+            }
+            readOnly={readOnly}
+            surfaceId={surfaceId}
+            theme={theme}
+          />
+        );
+      })}
     </View>
   );
 }

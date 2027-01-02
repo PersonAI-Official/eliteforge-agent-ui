@@ -22,6 +22,7 @@ import {
   type RenderContext,
 } from "@personai/agent-ui-a2ui-core";
 import { createDefaultRNRegistry, DetailsView } from "./statistics";
+import { createRNControlsRegistry } from "./controls";
 
 export type A2UIStyle = Record<string, unknown>;
 
@@ -65,6 +66,10 @@ export interface A2UISurfaceProps {
   components?: A2UIComponentRegistry;
   /** Wrap the surface root in a vertical `ScrollView` (off by default). */
   scrollable?: boolean;
+  /** Read-only display mode: disables form edits & actions, keeps local view toggles working. */
+  readOnly?: boolean;
+  /** Temporarily lock the surface (e.g. while an action request is in flight). */
+  disabled?: boolean;
   style?: A2UIStyle;
   contentContainerStyle?: A2UIStyle;
   theme?: Partial<A2UIReactNativeTheme>;
@@ -78,6 +83,8 @@ export interface A2UIRendererProps {
   onAction?: ActionHandler;
   components?: A2UIComponentRegistry;
   scrollable?: boolean;
+  readOnly?: boolean;
+  disabled?: boolean;
   emptyLabel?: string;
   style?: A2UIStyle;
   contentContainerStyle?: A2UIStyle;
@@ -88,6 +95,8 @@ export interface A2UIRendererProps {
 interface ElementOptions {
   theme: A2UIReactNativeTheme;
   scrollable: boolean;
+  readOnly: boolean;
+  disabled: boolean;
   style?: A2UIStyle;
   contentContainerStyle?: A2UIStyle;
   testID?: string;
@@ -271,24 +280,72 @@ function inlineChild(node: ReactNode, key: string): ReactNode {
   return createElement(Fragment, { key: node.key ?? key }, inlineChildren(props.children, `${key}.f`));
 }
 
+function inputKeyboardType(props: Record<string, any>) {
+  const type = typeof props.type === "string" ? props.type : "text";
+  const inputMode = typeof props.inputMode === "string" ? props.inputMode : "";
+  if (inputMode === "decimal") return "decimal-pad" as const;
+  if (inputMode === "numeric" || type === "number") return "numeric" as const;
+  if (inputMode === "email") return "email-address" as const;
+  if (inputMode === "tel") return "phone-pad" as const;
+  if (inputMode === "url") return "url" as const;
+  return "default" as const;
+}
+
+function fireInputEvent(props: Record<string, any>, text: string) {
+  const event = {
+    target: { value: text },
+    currentTarget: { value: text },
+  };
+  if (typeof props.onInput === "function") {
+    props.onInput(event);
+  } else if (typeof props.onChange === "function") {
+    props.onChange(event);
+  }
+}
+
+function isLocalViewButton(props: Record<string, any>): boolean {
+  if (props.role === "tab") return true;
+  if (props["aria-expanded"] !== undefined) return true;
+  const label = typeof props["aria-label"] === "string" ? props["aria-label"] : "";
+  return (
+    label === "关闭对话框" ||
+    label === "关闭" ||
+    label === "取消" ||
+    label === "显示通知" ||
+    label === "关闭通知" ||
+    label === "上一张" ||
+    label === "下一张" ||
+    label === "上个月" ||
+    label === "下个月"
+  );
+}
+
 function renderInput(
   props: Record<string, any>,
   children: readonly ReactNode[],
   theme: A2UIReactNativeTheme,
   style: A2UIStyle | undefined,
+  readOnlySurface: boolean,
 ): ReactNode {
   const type = typeof props.type === "string" ? props.type : "text";
-  const disabled = Boolean(props.disabled) || Boolean(props.readOnly);
+  const disabled = readOnlySurface || Boolean(props.disabled) || Boolean(props.readOnly);
   if (type === "checkbox" || type === "radio") {
     const checked = Boolean(props.checked);
     const isRadio = type === "radio";
+    const isSwitch = props.role === "switch";
     const labelContent = inlineChildren(children);
     return (
       <Pressable
-        accessibilityRole={isRadio ? "radio" : "checkbox"}
+        accessibilityRole={isSwitch ? "switch" : isRadio ? "radio" : "checkbox"}
         accessibilityState={{ checked, disabled }}
         disabled={disabled}
-        onPress={() => props.onChange?.({ target: { checked: !checked } })}
+        onPress={() => {
+          const event = {
+            target: { checked: !checked },
+            currentTarget: { checked: !checked },
+          };
+          props.onChange?.(event);
+        }}
         style={[{ alignItems: "center", flexDirection: "row", gap: 8 }, style]}
       >
         <View
@@ -321,20 +378,30 @@ function renderInput(
       </Text>
     );
   }
-  const keyboardType = type === "number" ? "numeric" : "default";
+  const invalid = props["aria-invalid"] === true || props["aria-invalid"] === "true";
   return (
     <TextInput
       accessibilityLabel={typeof props["aria-label"] === "string" ? props["aria-label"] : undefined}
       editable={!disabled}
-      keyboardType={keyboardType}
-      onChangeText={(text: string) => {
-        props.onInput?.({ target: { value: text } });
-        props.onChange?.({ target: { value: text } });
-      }}
+      keyboardType={inputKeyboardType(props)}
+      maxLength={typeof props.maxLength === "number" ? props.maxLength : undefined}
+      onBlur={typeof props.onBlur === "function" ? () => props.onBlur({}) : undefined}
+      onChangeText={(text: string) => fireInputEvent(props, text)}
+      onFocus={typeof props.onFocus === "function" ? () => props.onFocus({}) : undefined}
+      onSubmitEditing={
+        typeof props.onKeyDown === "function"
+          ? () => props.onKeyDown({ key: "Enter", shiftKey: false, isComposing: false, preventDefault: () => {} })
+          : undefined
+      }
       placeholder={typeof props.placeholder === "string" ? props.placeholder : undefined}
       placeholderTextColor={theme.mutedTextColor}
       secureTextEntry={type === "password"}
-      style={[inputStyle(theme), style]}
+      style={[
+        inputStyle(theme),
+        invalid ? { borderColor: theme.dangerColor } : null,
+        disabled ? { opacity: 0.6 } : null,
+        style,
+      ]}
       value={props.value == null ? "" : String(props.value)}
     />
   );
@@ -344,24 +411,26 @@ function renderTextArea(
   props: Record<string, any>,
   theme: A2UIReactNativeTheme,
   style: A2UIStyle | undefined,
+  readOnlySurface: boolean,
 ): ReactNode {
   const questionAnswer = hasClass(props, "a2ui-question-answer");
+  const disabled = readOnlySurface || Boolean(props.disabled) || Boolean(props.readOnly);
+  const invalid = props["aria-invalid"] === true || props["aria-invalid"] === "true";
   return (
     <TextInput
       accessibilityLabel={typeof props["aria-label"] === "string" ? props["aria-label"] : undefined}
-      editable={!props.disabled && !props.readOnly}
+      editable={!disabled}
       multiline
-      onChangeText={(text: string) => {
-        props.onInput?.({ target: { value: text } });
-        props.onChange?.({ target: { value: text } });
-      }}
+      onBlur={typeof props.onBlur === "function" ? () => props.onBlur({}) : undefined}
+      onChangeText={(text: string) => fireInputEvent(props, text)}
+      onFocus={typeof props.onFocus === "function" ? () => props.onFocus({}) : undefined}
       placeholder={typeof props.placeholder === "string" ? props.placeholder : undefined}
       placeholderTextColor={theme.mutedTextColor}
       style={[
         questionAnswer
           ? {
               backgroundColor: theme.surfaceColor,
-              borderColor: theme.borderColor,
+              borderColor: invalid ? theme.dangerColor : theme.borderColor,
               borderRadius: Math.max(8, theme.borderRadius - 4),
               borderWidth: 1,
               color: theme.textColor,
@@ -375,7 +444,12 @@ function renderTextArea(
               paddingVertical: 8,
               textAlignVertical: "top",
             }
-          : [inputStyle(theme), { minHeight: 96, textAlignVertical: "top" }],
+          : [
+              inputStyle(theme),
+              { minHeight: 96, textAlignVertical: "top" },
+              invalid ? { borderColor: theme.dangerColor } : null,
+            ],
+        disabled ? { opacity: 0.6 } : null,
         style,
       ]}
       value={props.value == null ? "" : String(props.value)}
@@ -388,9 +462,52 @@ function renderButton(
   children: readonly ReactNode[],
   theme: A2UIReactNativeTheme,
   style: A2UIStyle | undefined,
+  readOnlySurface: boolean,
 ): ReactNode {
-  const disabled = Boolean(props.disabled);
+  const lockedBySurface = readOnlySurface && !isLocalViewButton(props);
+  const disabled = Boolean(props.disabled) || lockedBySurface;
   const accessibilityLabel = typeof props["aria-label"] === "string" ? props["aria-label"] : undefined;
+  const isTab = props.role === "tab";
+  const tabSelected = props["aria-selected"] === true || props["aria-selected"] === "true";
+  const pressedState = props["aria-pressed"] === true || props["aria-pressed"] === "true";
+  const currentState = props["aria-current"] === "page" || props["aria-current"] === true;
+  const selectedState = props["data-selected"] === true || props["data-selected"] === "true"
+    || props["data-active"] === true || props["data-active"] === "true";
+  if (isTab) {
+    return (
+      <Pressable
+        accessibilityLabel={accessibilityLabel}
+        accessibilityRole="tab"
+        accessibilityState={{ disabled, selected: tabSelected }}
+        disabled={disabled}
+        onPress={() => {
+          if (!disabled) props.onClick?.({ currentTarget: undefined });
+        }}
+        style={[
+          {
+            alignItems: "center",
+            borderBottomColor: tabSelected ? theme.primaryColor : "transparent",
+            borderBottomWidth: 2,
+            justifyContent: "center",
+            opacity: disabled ? 0.5 : 1,
+            paddingHorizontal: 14,
+            paddingVertical: 9,
+          },
+          style,
+        ]}
+      >
+        <Text
+          style={{
+            color: tabSelected ? theme.primaryColor : theme.mutedTextColor,
+            fontSize: 14,
+            fontWeight: tabSelected ? "600" : "500",
+          }}
+        >
+          {inlineChildren(children)}
+        </Text>
+      </Pressable>
+    );
+  }
   if (hasClass(props, "a2ui-question-nav-button")) {
     const back = props["data-nav"] === "back";
     return (
@@ -436,7 +553,9 @@ function renderButton(
   const confirm = hasClass(props, "a2ui-question-confirm");
   const skip = hasClass(props, "a2ui-question-skip");
   const compact = confirm || skip;
+  const active = pressedState || currentState || selectedState;
   const primary = !danger && !confirm && (variant === "primary"
+    || active
     || hasClass(props, "approval-approve"));
   const background = confirm
     ? theme.textColor
@@ -456,7 +575,7 @@ function renderButton(
     <Pressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, selected: active || undefined }}
       disabled={disabled}
       onPress={() => {
         if (!disabled) props.onClick?.({ currentTarget: undefined });
@@ -489,6 +608,27 @@ function renderLink(
   theme: A2UIReactNativeTheme,
 ): ReactNode {
   const href = typeof props.href === "string" ? props.href : undefined;
+  if (hasClass(props, "a2ui-attachment")) {
+    return (
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => {
+          if (href && /^(https?:|mailto:|tel:)/i.test(href)) void Linking.openURL(href).catch(() => undefined);
+        }}
+        style={{
+          borderColor: theme.borderColor,
+          borderRadius: theme.borderRadius,
+          borderWidth: 1,
+          backgroundColor: tint(theme.textColor, 0.04),
+          paddingHorizontal: 12,
+          paddingVertical: 10,
+          gap: 3,
+        }}
+      >
+        {containerChildren(children, theme)}
+      </Pressable>
+    );
+  }
   return (
     <Text
       onPress={() => {
@@ -638,6 +778,56 @@ function renderText(
     partStyle.fontSize = QUESTION.descriptionSize;
     partStyle.lineHeight = QUESTION.descriptionLineHeight;
   }
+  if (hasClass(props, "a2ui-field-error") || hasClass(props, "a2ui-form-error")) {
+    partStyle.color = theme.dangerColor;
+    partStyle.fontSize = 12;
+    partStyle.lineHeight = 17;
+  }
+  if (hasClass(props, "a2ui-required")) {
+    partStyle.color = theme.dangerColor;
+    partStyle.fontWeight = "600";
+  }
+  if (hasClass(props, "a2ui-approval-risk")) {
+    const level = props["data-level"];
+    partStyle.color = level === "high" || level === "critical" ? theme.dangerColor : theme.mutedTextColor;
+    partStyle.fontSize = 11;
+    partStyle.fontWeight = "600";
+  }
+  if (hasClass(props, "a2ui-approval-tool") || hasClass(props, "a2ui-approval-label")) {
+    partStyle.color = theme.mutedTextColor;
+    partStyle.fontSize = 12;
+  }
+  if (hasClass(props, "a2ui-approval-state")) {
+    partStyle.color = theme.mutedTextColor;
+    partStyle.fontSize = 12;
+  }
+  if (tag === "pre") {
+    return (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{
+          backgroundColor: tint(theme.textColor, 0.06),
+          borderColor: theme.borderColor,
+          borderRadius: Math.max(6, theme.borderRadius - 4),
+          borderWidth: 1,
+          maxWidth: "100%",
+        }}
+        contentContainerStyle={{ paddingHorizontal: 10, paddingVertical: 8 }}
+      >
+        <Text
+          selectable
+          style={[
+            baseTextStyle(theme),
+            { fontFamily: "monospace", fontSize: 12, lineHeight: 18 },
+            style,
+          ]}
+        >
+          {inline}
+        </Text>
+      </ScrollView>
+    );
+  }
   return (
     <Text
       accessibilityLabel={typeof props["aria-label"] === "string" ? props["aria-label"] : undefined}
@@ -726,6 +916,29 @@ function renderContainer(
   if (tag === "label" && hasClass(props, "a2ui-question-option")) {
     return renderQuestionOption(props, children, theme, style);
   }
+  if (tag === "label") {
+    const hasCheckboxOrRadio = children.some(
+      (child) =>
+        isValidElement(child) &&
+        (child.props as Record<string, any>)?.accessibilityRole &&
+        ["checkbox", "radio", "switch"].includes(
+          String((child.props as Record<string, any>).accessibilityRole),
+        ),
+    );
+    if (hasCheckboxOrRadio) {
+      const content = containerChildren(children, theme);
+      return (
+        <View
+          style={[
+            { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+            style,
+          ]}
+        >
+          {content}
+        </View>
+      );
+    }
+  }
   const content = containerChildren(children, theme);
   const base: A2UIStyle = {
     flexDirection: hasClass(props, "a2ui-row") || tag === "tr" ? "row" : "column",
@@ -737,9 +950,61 @@ function renderContainer(
     base.alignItems = "center";
   }
   if (hasClass(props, "a2ui-column")) base.gap = theme.spacing / 2;
+  if (props.role === "tablist") {
+    return (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+        style={{
+          borderBottomColor: theme.borderColor,
+          borderBottomWidth: 1,
+          width: "100%",
+        }}
+      >
+        {content}
+      </ScrollView>
+    );
+  }
   if (hasClass(props, "a2ui-list")) {
     base.gap = theme.spacing / 2;
-    if (props["data-direction"] === "horizontal") base.flexDirection = "row";
+    if (props["data-direction"] === "horizontal") {
+      base.flexDirection = "row";
+      base.flexWrap = "wrap";
+    }
+  }
+  if (hasClass(props, "a2ui-inputgroup") || hasClass(props, "a2ui-buttongroup")) {
+    base.flexDirection = "row";
+    base.alignItems = "center";
+    base.flexWrap = "wrap";
+    base.gap = theme.spacing / 2;
+  }
+  if (
+    hasClass(props, "a2ui-breadcrumb")
+    || hasClass(props, "a2ui-navigationmenu")
+    || (tag === "ol" && (props.role === "navigation" || hasClass(props, "a2ui-breadcrumb-list")))
+  ) {
+    base.flexDirection = "row";
+    base.flexWrap = "wrap";
+    base.alignItems = "center";
+    base.gap = 8;
+  }
+  if (hasClass(props, "a2ui-field-error") || hasClass(props, "a2ui-form-error")) {
+    return (
+      <View style={{ marginTop: 2 }}>
+        <Text style={{ color: theme.dangerColor, fontSize: 12, lineHeight: 17 }}>
+          {inlineChildren(children)}
+        </Text>
+      </View>
+    );
+  }
+  if (hasClass(props, "a2ui-validated-field")) {
+    base.gap = 4;
+    if (props["data-a2ui-invalid-field"]) {
+      base.borderLeftColor = theme.dangerColor;
+      base.borderLeftWidth = 2;
+      base.paddingLeft = 8;
+    }
   }
   if (hasClass(props, "a2ui-card") || hasClass(props, "a2ui-approvalcard")) {
     base.backgroundColor = theme.surfaceColor;
@@ -751,7 +1016,34 @@ function renderContainer(
   }
   if (hasClass(props, "a2ui-approval-header")) {
     base.flexDirection = "row";
+    base.alignItems = "flex-start";
+    base.justifyContent = "space-between";
+    base.flexWrap = "wrap";
     base.gap = theme.spacing / 2;
+  }
+  if (hasClass(props, "a2ui-approval-meta")) {
+    base.flexDirection = "row";
+    base.alignItems = "center";
+    base.gap = 6;
+  }
+  if (hasClass(props, "a2ui-approval-execution") || hasClass(props, "a2ui-approval-reason")) {
+    base.gap = 6;
+  }
+  if (hasClass(props, "a2ui-approval-directory")) {
+    base.flexDirection = "row";
+    base.flexWrap = "wrap";
+    base.alignItems = "center";
+    base.gap = 6;
+  }
+  if (hasClass(props, "a2ui-approval-actions")) {
+    base.flexDirection = "row";
+    base.flexWrap = "wrap";
+    base.alignItems = "center";
+    base.justifyContent = "space-between";
+    base.borderTopColor = theme.borderColor;
+    base.borderTopWidth = 1;
+    base.paddingTop = theme.spacing / 2;
+    base.gap = 8;
   }
   if (hasClass(props, "a2ui-questioncard")) {
     base.backgroundColor = theme.surfaceColor;
@@ -815,7 +1107,9 @@ function makeElement(
   children: readonly ReactNode[],
   options: ElementOptions,
 ): ReactNode {
+  if (props.hidden === true) return null;
   const theme = options.theme;
+  const readOnlySurface = options.readOnly || options.disabled;
   const style = normalizeStyle(props.style);
   const isSurfaceRoot = hasClass(props, "a2ui-surface");
 
@@ -846,26 +1140,75 @@ function makeElement(
   if (tag === "input" && hasClass(props, "a2ui-question-radio")) {
     return (
       <QuestionRadioHandle
-        disabled={Boolean(props.disabled) || Boolean(props.readOnly)}
-        onSelect={() => props.onChange?.({ target: { checked: true } })}
+        disabled={readOnlySurface || Boolean(props.disabled) || Boolean(props.readOnly)}
+        onSelect={() => {
+          const event = { target: { checked: true }, currentTarget: { checked: true } };
+          props.onChange?.(event);
+        }}
       />
     );
   }
-  if (tag === "input") return renderInput(props, children, theme, style);
-  if (tag === "textarea") return renderTextArea(props, theme, style);
-  if (tag === "button") return renderButton(props, children, theme, style);
+  if (tag === "input") return renderInput(props, children, theme, style, readOnlySurface);
+  if (tag === "textarea") return renderTextArea(props, theme, style, readOnlySurface);
+  if (tag === "button") return renderButton(props, children, theme, style, readOnlySurface);
   if (tag === "a") return renderLink(props, children, theme);
   if (tag === "img") return renderImage(props, theme, style);
   if (tag === "video" || tag === "audio") {
+    const src = typeof props.src === "string" ? props.src : undefined;
+    const isOpenable = Boolean(src && /^https?:\/\//i.test(src));
+    const mediaLabel = tag === "video" ? "打开视频" : "打开音频";
     return (
-      <View style={[{ alignItems: "center", padding: theme.spacing }, style]}>
-        <Text style={[baseTextStyle(theme), { color: theme.mutedTextColor }]}>{`[${tag}]`}</Text>
-      </View>
+      <Pressable
+        accessibilityRole={isOpenable ? "link" : undefined}
+        disabled={!isOpenable}
+        onPress={() => {
+          if (src && isOpenable) void Linking.openURL(src).catch(() => undefined);
+        }}
+        style={[
+          {
+            alignItems: "center",
+            borderColor: theme.borderColor,
+            borderRadius: theme.borderRadius,
+            borderWidth: 1,
+            backgroundColor: tint(theme.textColor, 0.04),
+            padding: theme.spacing,
+            gap: 4,
+          },
+          style,
+        ]}
+      >
+        <Text
+          style={[
+            baseTextStyle(theme),
+            { color: isOpenable ? theme.primaryColor : theme.mutedTextColor, fontWeight: "500" },
+          ]}
+        >
+          {isOpenable ? `${tag === "video" ? "▶" : "♪"} ${mediaLabel}` : `[${tag}]`}
+        </Text>
+        {typeof props["aria-label"] === "string" && props["aria-label"] ? (
+          <Text style={{ fontSize: 12, color: theme.mutedTextColor }}>
+            {props["aria-label"]}
+          </Text>
+        ) : null}
+      </Pressable>
     );
   }
   if (tag === "details") {
     const [summary, ...rest] = children;
-    return <DetailsView summary={summary} body={rest} theme={theme} />;
+    const hasControlledOpen = typeof props.open === "boolean";
+    return (
+      <DetailsView
+        body={rest}
+        onToggle={
+          typeof props.onToggle === "function"
+            ? (nextOpen) => props.onToggle({ currentTarget: { open: nextOpen } })
+            : undefined
+        }
+        open={hasControlledOpen ? props.open : undefined}
+        summary={summary}
+        theme={theme}
+      />
+    );
   }
   if (tag === "progress") return renderProgress(props, theme, style);
   if (tag === "svg") {
@@ -920,6 +1263,8 @@ export function A2UISurface({
   onAction,
   components,
   scrollable = false,
+  readOnly = false,
+  disabled = false,
   style,
   contentContainerStyle,
   theme,
@@ -927,22 +1272,100 @@ export function A2UISurface({
 }: A2UISurfaceProps): ReactNode {
   useA2UIClient(client);
   const mergedTheme = mergeTheme(theme);
-  const registry = {
+  const locked = readOnly || disabled;
+  const factory = createFactory({
+    contentContainerStyle,
+    disabled,
+    readOnly,
+    scrollable,
+    style,
+    testID,
+    theme: mergedTheme,
+  });
+  const effectiveAction = locked ? undefined : onAction;
+  const registry: A2UIComponentRegistry = {
     ...createDefaultRNRegistry(mergedTheme),
+    ...createRNControlsRegistry(
+      mergedTheme,
+      { readOnly, disabled },
+      (ctx, childId, localTrigger) => {
+        const surface = client.getSnapshot().surfaces[ctx.surfaceId];
+        const comp = surface?.components?.[childId];
+        if (!comp) return null;
+        if (localTrigger && comp.component === "Button") {
+          const btnChildren = Array.isArray(comp.children)
+            ? comp.children
+            : comp.child
+              ? [comp.child]
+              : [];
+          const textChild = btnChildren
+            .map((id: string) => surface.components?.[id])
+            .find((child: any) => child?.component === "Text");
+          const labelValue =
+            comp.label !== undefined
+              ? client.resolve(ctx.surfaceId, comp.label, ctx.scope)
+              : textChild?.text !== undefined
+                ? client.resolve(ctx.surfaceId, textChild.text, ctx.scope)
+                : "打开";
+          return renderButton(
+            {
+              "data-variant": comp.variant,
+              onClick: localTrigger,
+            },
+            [String(labelValue ?? "打开")],
+            mergedTheme,
+            undefined,
+            false,
+          );
+        }
+        const subtreeClient = new Proxy(client, {
+          get(target, prop, receiver) {
+            if (prop === "surface") {
+              return (sid: string) => {
+                const base = target.surface(sid);
+                return sid === ctx.surfaceId
+                  ? { ...base, components: { ...base.components, root: comp } }
+                  : base;
+              };
+            }
+            if (prop === "getSnapshot") {
+              return () => {
+                const snap = target.getSnapshot();
+                const base = snap.surfaces[ctx.surfaceId];
+                if (!base) return snap;
+                return {
+                  ...snap,
+                  surfaces: {
+                    ...snap.surfaces,
+                    [ctx.surfaceId]: {
+                      ...base,
+                      components: { ...base.components, root: comp },
+                    },
+                  },
+                };
+              };
+            }
+            const value = Reflect.get(target, prop, receiver);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+        return renderSurface(
+          subtreeClient as A2UIClient,
+          ctx.surfaceId,
+          factory,
+          registry,
+          localTrigger ? () => localTrigger() : effectiveAction,
+        ) as ReactNode;
+      },
+    ),
     ...(components ?? {}),
   };
   return renderSurface(
     client,
     surfaceId,
-    createFactory({
-      contentContainerStyle,
-      scrollable,
-      style,
-      testID,
-      theme: mergedTheme,
-    }),
+    factory,
     registry,
-    onAction,
+    effectiveAction,
   ) as ReactNode;
 }
 
@@ -953,6 +1376,8 @@ export function A2UIRenderer({
   onAction,
   components,
   scrollable = false,
+  readOnly = false,
+  disabled = false,
   emptyLabel,
   style,
   contentContainerStyle,
@@ -971,8 +1396,10 @@ export function A2UIRenderer({
     <A2UISurface
       client={client}
       components={components}
+      disabled={disabled}
       key={id}
       onAction={onAction}
+      readOnly={readOnly}
       scrollable={false}
       surfaceId={id}
       theme={theme}

@@ -111,97 +111,126 @@ function ChartDataTable({
   theme: A2UIReactNativeTheme;
 }) {
   return (
-    <View
-      style={{
-        marginTop: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.borderColor,
-        borderRadius: Math.max(6, theme.borderRadius - 4),
-        overflow: "hidden",
-      }}
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ marginTop: 8 }}
     >
       <View
         style={{
-          flexDirection: "row",
-          backgroundColor: withAlpha(theme.textColor, 0.06),
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.borderColor,
+          minWidth: "100%",
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: theme.borderColor,
+          borderRadius: Math.max(6, theme.borderRadius - 4),
+          overflow: "hidden",
         }}
       >
-        <Text
+        <View
           style={{
-            flex: 1.2,
-            paddingHorizontal: 10,
-            paddingVertical: 7,
-            fontSize: 12,
-            fontWeight: "600",
-            color: theme.mutedTextColor,
+            flexDirection: "row",
+            backgroundColor: withAlpha(theme.textColor, 0.06),
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: theme.borderColor,
           }}
         >
-          维度
-        </Text>
-        {series.map((s, idx) => (
           <Text
-            key={`h-${idx}`}
-            numberOfLines={1}
             style={{
-              flex: 1,
+              minWidth: 88,
+              flex: 1.2,
               paddingHorizontal: 10,
               paddingVertical: 7,
               fontSize: 12,
               fontWeight: "600",
               color: theme.mutedTextColor,
-              textAlign: "right",
             }}
           >
-            {asText(s.name)}
+            维度
           </Text>
-        ))}
-      </View>
-      {labels.map((name, rowIdx) => (
-        <View
-          key={`r-${rowIdx}`}
-          style={{
-            flexDirection: "row",
-            borderBottomWidth:
-              rowIdx < labels.length - 1 ? StyleSheet.hairlineWidth : 0,
-            borderBottomColor: theme.borderColor,
-          }}
-        >
-          <Text
-            numberOfLines={1}
-            style={{
-              flex: 1.2,
-              paddingHorizontal: 10,
-              paddingVertical: 7,
-              fontSize: 12,
-              color: theme.textColor,
-              fontVariant: ["tabular-nums"],
-            }}
-          >
-            {name}
-          </Text>
-          {series.map((s, colIdx) => (
+          {series.map((s, idx) => (
             <Text
-              key={`c-${rowIdx}-${colIdx}`}
+              key={`h-${idx}`}
               numberOfLines={1}
               style={{
+                minWidth: 72,
                 flex: 1,
                 paddingHorizontal: 10,
                 paddingVertical: 7,
                 fontSize: 12,
-                color: theme.textColor,
+                fontWeight: "600",
+                color: theme.mutedTextColor,
                 textAlign: "right",
-                fontVariant: ["tabular-nums"],
               }}
             >
-              {formatStatistic(s.values[rowIdx])}
+              {asText(s.name)}
             </Text>
           ))}
         </View>
-      ))}
-    </View>
+        {labels.map((name, rowIdx) => (
+          <View
+            key={`r-${rowIdx}`}
+            style={{
+              flexDirection: "row",
+              borderBottomWidth:
+                rowIdx < labels.length - 1 ? StyleSheet.hairlineWidth : 0,
+              borderBottomColor: theme.borderColor,
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                minWidth: 88,
+                flex: 1.2,
+                paddingHorizontal: 10,
+                paddingVertical: 7,
+                fontSize: 12,
+                color: theme.textColor,
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              {name}
+            </Text>
+            {series.map((s, colIdx) => (
+              <Text
+                key={`c-${rowIdx}-${colIdx}`}
+                numberOfLines={1}
+                style={{
+                  minWidth: 72,
+                  flex: 1,
+                  paddingHorizontal: 10,
+                  paddingVertical: 7,
+                  fontSize: 12,
+                  color: theme.textColor,
+                  textAlign: "right",
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {formatStatistic(s.values[rowIdx])}
+              </Text>
+            ))}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
   );
+}
+
+function splitFiniteSegments<T>(
+  items: T[],
+  getValue: (item: T, index: number) => unknown,
+): Array<Array<{ item: T; value: number; index: number }>> {
+  const segments: Array<Array<{ item: T; value: number; index: number }>> = [];
+  let current: Array<{ item: T; value: number; index: number }> = [];
+  items.forEach((item, index) => {
+    const val = getValue(item, index);
+    if (isFiniteNumber(val)) {
+      current.push({ item, value: val, index });
+    } else if (current.length) {
+      segments.push(current);
+      current = [];
+    }
+  });
+  if (current.length) segments.push(current);
+  return segments;
 }
 
 function SparklineView({
@@ -216,8 +245,8 @@ function SparklineView({
   color: string;
 }) {
   const [width, setWidth] = useState(0);
-  const points = values.filter(isFiniteNumber);
-  if (!points.length) {
+  const finiteValues = values.filter(isFiniteNumber);
+  if (!finiteValues.length) {
     return (
       <View style={{ gap: 4 }}>
         {label ? (
@@ -232,19 +261,15 @@ function SparklineView({
   const height = 44;
   const padX = 6;
   const padY = 6;
-  const min = Math.min(...points);
-  const max = Math.max(...points);
+  const min = Math.min(...finiteValues);
+  const max = Math.max(...finiteValues);
   const span = max - min || 1;
-  const coords =
-    width > padX * 2
-      ? points.map((v, i) => ({
-          x:
-            points.length === 1
-              ? width / 2
-              : padX + (i / (points.length - 1)) * (width - padX * 2),
-          y: padY + (1 - (v - min) / span) * (height - padY * 2),
-        }))
-      : [];
+  const toX = (i: number) =>
+    values.length === 1
+      ? width / 2
+      : padX + (i / (values.length - 1)) * (width - padX * 2);
+  const toY = (v: number) => padY + (1 - (v - min) / span) * (height - padY * 2);
+  const segments = width > padX * 2 ? splitFiniteSegments(values, (v) => v) : [];
 
   const handleLayout = (event: LayoutChangeEvent) => {
     const nextWidth = Math.floor(event.nativeEvent.layout.width);
@@ -257,30 +282,34 @@ function SparklineView({
         <Text style={{ fontSize: 12, color: theme.mutedTextColor }}>{label}</Text>
       ) : null}
       <View onLayout={handleLayout} style={{ height, width: "100%" }}>
-        {coords.slice(1).map((pt, i) => (
-          <LineSegment
-            key={`seg-${i}`}
-            x1={coords[i].x}
-            y1={coords[i].y}
-            x2={pt.x}
-            y2={pt.y}
-            color={color}
-            strokeWidth={2}
-          />
-        ))}
-        {coords.map((pt, i) => (
-          <View
-            key={`pt-${i}`}
-            style={{
-              position: "absolute",
-              left: pt.x - 2.5,
-              top: pt.y - 2.5,
-              width: 5,
-              height: 5,
-              borderRadius: 2.5,
-              backgroundColor: color,
-            }}
-          />
+        {segments.map((seg, segIdx) => (
+          <View key={`sp-${segIdx}`} style={StyleSheet.absoluteFill} pointerEvents="none">
+            {seg.slice(1).map((pt, i) => (
+              <LineSegment
+                key={`seg-${segIdx}-${i}`}
+                x1={toX(seg[i].index)}
+                y1={toY(seg[i].value)}
+                x2={toX(pt.index)}
+                y2={toY(pt.value)}
+                color={color}
+                strokeWidth={2}
+              />
+            ))}
+            {seg.map((pt) => (
+              <View
+                key={`pt-${pt.index}`}
+                style={{
+                  position: "absolute",
+                  left: toX(pt.index) - 2.5,
+                  top: toY(pt.value) - 2.5,
+                  width: 5,
+                  height: 5,
+                  borderRadius: 2.5,
+                  backgroundColor: color,
+                }}
+              />
+            ))}
+          </View>
         ))}
       </View>
     </View>
@@ -293,15 +322,25 @@ function ChartView({
   labels,
   series,
   theme,
+  expanded,
+  onToggleExpanded,
 }: {
   label: string;
   type: string;
   labels: string[];
   series: Array<{ name?: unknown; values: unknown[] }>;
   theme: A2UIReactNativeTheme;
+  expanded?: boolean;
+  onToggleExpanded?: (next: boolean) => void;
 }) {
   const [width, setWidth] = useState(0);
-  const [dataExpanded, setDataExpanded] = useState(false);
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const dataExpanded = expanded ?? localExpanded;
+  const toggleExpanded = () => {
+    const next = !dataExpanded;
+    if (onToggleExpanded) onToggleExpanded(next);
+    else setLocalExpanded(next);
+  };
 
   const circular = type === "pie" || type === "donut";
   const plotted = circular ? series.slice(0, 1) : series;
@@ -431,7 +470,7 @@ function ChartView({
               style={{
                 position: "absolute",
                 left: 0,
-                top: zeroY - 6,
+                top: padTop + plotHeight - 6,
                 width: axisLeft - 6,
                 fontSize: 10,
                 color: theme.mutedTextColor,
@@ -494,45 +533,89 @@ function ChartView({
             {plotWidth > 0 && type !== "bar"
               ? plotted.map((s, sIdx) => {
                   const lineColor = CHART_COLORS[sIdx % CHART_COLORS.length];
-                  const coords = labels
-                    .map((_, i) => {
-                      const raw = s.values[i];
-                      return isFiniteNumber(raw)
-                        ? { x: toX(i), y: toY(raw) }
-                        : null;
-                    })
-                    .filter((pt): pt is { x: number; y: number } => pt !== null);
+                  const fillColor = withAlpha(lineColor, 0.18);
+                  const segments = splitFiniteSegments(
+                    labels,
+                    (_, i) => s.values[i],
+                  );
                   return (
                     <View
                       key={`s-${sIdx}`}
                       style={StyleSheet.absoluteFill}
                       pointerEvents="none"
                     >
-                      {coords.slice(1).map((pt, i) => (
-                        <LineSegment
-                          key={`l-${sIdx}-${i}`}
-                          x1={coords[i].x}
-                          y1={coords[i].y}
-                          x2={pt.x}
-                          y2={pt.y}
-                          color={lineColor}
-                          strokeWidth={2}
-                        />
-                      ))}
-                      {coords.map((pt, i) => (
-                        <View
-                          key={`d-${sIdx}-${i}`}
-                          style={{
-                            position: "absolute",
-                            left: pt.x - 3,
-                            top: pt.y - 3,
-                            width: 6,
-                            height: 6,
-                            borderRadius: 3,
-                            backgroundColor: lineColor,
-                          }}
-                        />
-                      ))}
+                      {segments.map((seg, segIdx) => {
+                        const coords = seg.map((pt) => ({
+                          x: toX(pt.index),
+                          y: toY(pt.value),
+                        }));
+                        return (
+                          <View
+                            key={`seg-${sIdx}-${segIdx}`}
+                            style={StyleSheet.absoluteFill}
+                          >
+                            {type === "area"
+                              ? coords.slice(1).map((pt, i) => {
+                                  const p0 = coords[i];
+                                  const dx = pt.x - p0.x;
+                                  const steps = Math.max(
+                                    4,
+                                    Math.min(40, Math.ceil(Math.abs(dx) / 2.5)),
+                                  );
+                                  const stripW = Math.abs(dx) / steps + 0.8;
+                                  return Array.from(
+                                    { length: steps },
+                                    (_, k) => {
+                                      const t = (k + 0.5) / steps;
+                                      const x = p0.x + dx * t;
+                                      const y = p0.y + (pt.y - p0.y) * t;
+                                      const top = Math.min(y, zeroY);
+                                      const h = Math.max(0, Math.abs(zeroY - y));
+                                      return (
+                                        <View
+                                          key={`a-${sIdx}-${segIdx}-${i}-${k}`}
+                                          style={{
+                                            position: "absolute",
+                                            left: x - stripW / 2,
+                                            top,
+                                            width: stripW,
+                                            height: h,
+                                            backgroundColor: fillColor,
+                                          }}
+                                        />
+                                      );
+                                    },
+                                  );
+                                })
+                              : null}
+                            {coords.slice(1).map((pt, i) => (
+                              <LineSegment
+                                key={`l-${sIdx}-${segIdx}-${i}`}
+                                x1={coords[i].x}
+                                y1={coords[i].y}
+                                x2={pt.x}
+                                y2={pt.y}
+                                color={lineColor}
+                                strokeWidth={2}
+                              />
+                            ))}
+                            {coords.map((pt, i) => (
+                              <View
+                                key={`d-${sIdx}-${segIdx}-${i}`}
+                                style={{
+                                  position: "absolute",
+                                  left: pt.x - 3,
+                                  top: pt.y - 3,
+                                  width: 6,
+                                  height: 6,
+                                  borderRadius: 3,
+                                  backgroundColor: lineColor,
+                                }}
+                              />
+                            ))}
+                          </View>
+                        );
+                      })}
                     </View>
                   );
                 })
@@ -595,7 +678,7 @@ function ChartView({
       <View>
         <Pressable
           accessibilityRole="button"
-          onPress={() => setDataExpanded((prev) => !prev)}
+          onPress={toggleExpanded}
           style={{
             flexDirection: "row",
             alignItems: "center",
@@ -619,17 +702,28 @@ export function DetailsView({
   summary,
   body,
   theme,
+  open: controlledOpen,
+  onToggle,
 }: {
   summary: ReactNode;
   body: ReactNode[];
   theme: A2UIReactNativeTheme;
+  open?: boolean;
+  onToggle?: (next: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(Boolean(controlledOpen));
+  const open = onToggle ? Boolean(controlledOpen) : localOpen;
+  const toggle = () => {
+    const next = !open;
+    if (onToggle) onToggle(next);
+    else setLocalOpen(next);
+  };
   return (
     <View style={{ gap: 6, width: "100%" }}>
       <Pressable
         accessibilityRole="button"
-        onPress={() => setOpen((prev) => !prev)}
+        accessibilityState={{ expanded: open }}
+        onPress={toggle}
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -1034,7 +1128,9 @@ export function createDefaultRNRegistry(
       );
     },
     Chart: (ctx) => {
-      const { component: c, resolve } = ctx;
+      const { component: c, resolve, client, surfaceId, scope, viewKey } = ctx;
+      const key = viewKey ?? JSON.stringify([c.id, scope]);
+      const view = client.getViewState(surfaceId, key);
       const label = asText(resolve(c.label));
       const rawLabels = resolve(c.labels);
       const rawSeries = resolve(c.series);
@@ -1046,18 +1142,27 @@ export function createDefaultRNRegistry(
         : [];
       return (
         <ChartView
+          expanded={view.open}
           label={label}
-          type={asText(c.type || "line")}
-          labels={labels}
+          onToggleExpanded={(next) =>
+            client.setViewState(surfaceId, key, { ...view, open: next })
+          }
           series={series}
           theme={theme}
+          type={asText(c.type || "line")}
+          labels={labels}
         />
       );
     },
     Table: (ctx) => {
       const { component: c, resolve } = ctx;
-      const label = asText(resolve(c.label));
-      const columns = Array.isArray(c.columns) ? c.columns : [];
+      const label = asText(resolve(c.caption ?? c.label));
+      const columns = Array.isArray(c.columns)
+        ? c.columns.map((col: any) => ({
+            ...col,
+            label: resolve(col?.label ?? col?.key),
+          }))
+        : [];
       const rows = resolve(c.rows);
       return (
         <TableView
