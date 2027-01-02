@@ -151,6 +151,8 @@ export interface ChatRuntimeWindowProps {
   goal?: ChatGoalIndicatorProps | null;
   headerContent?: ReactNode;
   initialSession?: ChatSession | null;
+  /** IANA time zone for formatting message and debug event timestamps; falls back to `config.timeZone`. */
+  timeZone?: string;
   onCreateSession?: () => void;
   onDraftChange?: (draft: string) => void;
   onError?: ToastLikeCallback;
@@ -255,6 +257,7 @@ export function ChatRuntimeWindow({
   goal,
   headerContent,
   initialSession = null,
+  timeZone,
   onCreateSession,
   onDraftChange,
   onError = defaultErrorReporter,
@@ -2428,6 +2431,7 @@ export function ChatRuntimeWindow({
       userInputLabels={config.userInputLabels}
       userInputRequests={presentedUserInputRequests}
       locale={config.locale}
+      timeZone={timeZone ?? config.timeZone}
       workRailLabels={config.workRailLabels}
       userInputAnswerPending={userInputAnswerPending}
       userInputAnswerFailed={Boolean(failedUserInput && failedUserInput.sessionId === session?.sessionId && failedUserInput.requestId === userInputRequest?.requestId)}
@@ -2532,6 +2536,7 @@ export function ChatRuntimeWindow({
         userInputLabels={config.userInputLabels}
         userInputRequests={presentedUserInputRequests}
         locale={config.locale}
+        timeZone={timeZone ?? config.timeZone}
         workRailLabels={config.workRailLabels}
         userInputAnswerPending={userInputAnswerPending}
         userInputAnswerFailed={Boolean(failedUserInput && failedUserInput.sessionId === session?.sessionId && failedUserInput.requestId === userInputRequest?.requestId)}

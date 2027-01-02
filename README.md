@@ -147,6 +147,8 @@ Finished context-compaction notices can expand block details supplied through `H
 
 `1.0.0-preview.63` 中，`chat-core`（根入口与 `/headless`）的 `buildAguiRunNotices` 在后续出现 `RUN_STARTED` 时清空先前的 `runError` / `runStopped` 并重置 `terminal = false`（在 `RUN_FINISHED` 时清空先前的 `runError` / `runStopped`），同时新增导出 `buildWorkRailRunNotices`，React / Vue / React Native 工作轨按最新 segment 计算终态运行通知并保留整轮的压缩、MCP 警告与回放不完整提示；此外 React / Vue 仅对非用户过程消息应用 `.ef-chat__message--process`（与 `.ef-chat__message-entry--process`），三端工作轨内的非人类用户消息（如自动恢复提示）保留用户气泡样式并显示身份头部（Bot 图标与发送方名称）。
 
+`1.0.0-preview.69` 中，`chat-core`（根入口与 `/headless`）的 `formatTime(value, options?)` 与 `describeDebugEvent(event, options?)` 支持 `string | number` 时间输入与可选 `FormatTimeOptions`（`{ timeZone?, locale? }`）或 IANA 时区字符串，并对非法时区与 locale 做安全回退；`ChatClientConfig` 新增可选 `timeZone?: string`。React（`ChatRuntimeWindow`、`ChatPanel`、`ChatWindow`、`InteractionReceipt`）、Vue（`ChatRuntimeWindow`、`ChatPanel`、`ChatWindow`、`ChatBubble`、`InteractionReceipt`）与 React Native（`ChatPanel`、`MessageList`、`MessageBubble`、`InteractionReceipt`）三端同步新增可选 `timeZone?: string` 属性并透传至消息时间、交互回执与调试事件格式化。
+
 ## License
 
 <p>

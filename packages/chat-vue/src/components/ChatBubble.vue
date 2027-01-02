@@ -34,6 +34,7 @@ const props = withDefaults(defineProps<{
   onArtifactAction?: (message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) => void | Promise<void>;
   onArtifactPreview?: (message: ChatMessage, item: ChatArtifactItem) => void;
   locale?: string;
+  timeZone?: string;
   onDeleteTurn?: (message: ChatMessage) => void;
   deleteTurnLabel?: string;
 }>(), { showActions: true, processMessage: false, showAnnotationCitations: true });
@@ -221,7 +222,7 @@ function handleArtifactPreview(item: ChatArtifactItem) {
       </div>
     </div>
   </div>
-  <InteractionReceipt v-else-if="isUser && message.interactionResponse" :message="message" :actor-name="actorName" :hide-message-identity="hideMessageIdentity" />
+  <InteractionReceipt v-else-if="isUser && message.interactionResponse" :message="message" :actor-name="actorName" :hide-message-identity="hideMessageIdentity" :locale="props.locale" :time-zone="props.timeZone" />
   <div v-else :class="cx('ef-chat__message-entry', isUser && 'ef-chat__message-entry--user', plainProcessMessage && 'ef-chat__message-entry--process')">
   <article
     ref="userMessageRef"
@@ -301,7 +302,7 @@ function handleArtifactPreview(item: ChatArtifactItem) {
           :aria-label="deleteTurnLabel ?? 'Delete turn'" :title="deleteTurnLabel ?? 'Delete turn'" @click="onDeleteTurn(message)">
           <Trash2 :size="14" aria-hidden="true" />
         </button>
-        <span v-if="!message.interactionResponse || message.interactionResponse.answeredAt != null" class="ef-chat__message-time">{{ formatTime(props.message.createdAt) }}</span>
+        <span v-if="!message.interactionResponse || message.interactionResponse.answeredAt != null" class="ef-chat__message-time">{{ formatTime(props.message.createdAt, { timeZone: props.timeZone, locale: props.locale }) }}</span>
       </div>
       <MessageAddonHost />
   </div>

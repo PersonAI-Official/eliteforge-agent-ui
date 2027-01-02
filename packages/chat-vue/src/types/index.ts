@@ -70,6 +70,8 @@ export interface ChatPanelProps extends Pick<ComposerVueProps, "pendingAttachmen
   liveAguiPending?: boolean;
   /** Host language for tool card titles ('zh-CN' | 'en-US' | anything). */
   locale?: string;
+  /** IANA time zone for formatting message and debug event timestamps. */
+  timeZone?: string;
   messages: ChatMessage[];
   historyLoading?: boolean;
   historyLoadingOlder?: boolean;
@@ -177,6 +179,8 @@ export interface ChatRuntimeWindowProps {
   initialSession?: ChatSession | null;
   /** Host language for tool card titles; `config.locale` is used when omitted. */
   locale?: string;
+  /** IANA time zone for formatting message and debug event timestamps; `config.timeZone` is used when omitted. */
+  timeZone?: string;
   onCreateSession?: () => void;
   onDraftChange?: (draft: string) => void;
   onError?: ToastLikeCallback;

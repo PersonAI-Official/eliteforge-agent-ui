@@ -54,6 +54,8 @@ export interface MessageBubbleProps {
   onArtifactAction?: (message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) => void | Promise<void>;
   onArtifactPreview?: (message: ChatMessage, item: ChatArtifactItem) => void;
   locale?: string;
+  /** IANA time zone for formatting message and interaction timestamps. */
+  timeZone?: string;
   /** Renders host buttons in every non-process message action row below the bubble. */
   renderMessageActions?: (message: ChatMessage) => ReactNode;
 }
@@ -250,6 +252,7 @@ export function MessageBubble({
   onArtifactAction,
   onArtifactPreview,
   locale,
+  timeZone,
   renderMessageActions,
 }: MessageBubbleProps): ReactNode {
   const theme = resolveChatTheme(themeOverride);
@@ -293,8 +296,10 @@ export function MessageBubble({
       <InteractionReceipt
         actorName={actorName}
         hideMessageIdentity={!showIdentity}
+        locale={locale}
         message={message}
         theme={theme}
+        timeZone={timeZone}
       />
     );
   }
@@ -339,7 +344,7 @@ export function MessageBubble({
     >
       {showIdentity && (!processMessage || (user && !messageSenderIsHuman(message))) ? (
         <Text style={[chatMetaTextStyle(theme), { marginBottom: 2 }]}>
-          {`${actorName} · ${formatTime(message.createdAt)}`}
+          {`${actorName} · ${formatTime(message.createdAt, { timeZone, locale })}`}
         </Text>
       ) : null}
       {user && turnAnnotations.length ? (

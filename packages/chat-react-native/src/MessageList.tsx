@@ -59,6 +59,8 @@ export interface MessageListProps {
   onArtifactAction?: (message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) => void | Promise<void>;
   onArtifactPreview?: (message: ChatMessage, item: ChatArtifactItem) => void;
   locale?: string;
+  /** IANA time zone for formatting message and debug event timestamps. */
+  timeZone?: string;
   annotationLabels?: ChatAnnotationLabels;
   formatAnnotationCount?: (count: number) => string;
   /** Renders host buttons in every non-process message action row below the bubble. */
@@ -105,6 +107,7 @@ export function MessageList({
   onArtifactAction,
   onArtifactPreview,
   locale,
+  timeZone,
   annotationLabels = defaultChatAnnotationLabels,
   formatAnnotationCount,
   renderMessageActions,
@@ -261,6 +264,7 @@ export function MessageList({
           showAnnotationCitations={false}
           showIdentity={showIdentity}
           theme={themeOverride}
+          timeZone={timeZone}
         />
       ) : null}
     </View>
@@ -274,7 +278,7 @@ export function MessageList({
           ? []
           : (run.runIds ?? [run.runId])
               .flatMap((runId) => presentation.debugEventsByRunCode.get(runId) ?? [])
-              .map(describeDebugEvent)
+              .map((event) => describeDebugEvent(event, { timeZone, locale }))
       }
       events={run.events as ChatAguiStreamEvent[]}
       historyLabels={historyLabels}
@@ -410,6 +414,7 @@ export function MessageList({
                       showAnnotationCitations={annotationAnswerIds.has(message.messageId)}
                       showIdentity={showIdentity}
                       theme={themeOverride}
+                      timeZone={timeZone}
                     />
                   </>
                 ) : !skipUnmanagedHistoryNotice ? (
@@ -440,6 +445,7 @@ export function MessageList({
                         showAnnotationCitations={annotationAnswerIds.has(message.messageId)}
                         showIdentity={showIdentity}
                         theme={themeOverride}
+                        timeZone={timeZone}
                       />
                     ) : null}
                   </>

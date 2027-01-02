@@ -627,6 +627,7 @@ function ChatBubble({
   onArtifactAction,
   onArtifactPreview,
   locale,
+  timeZone,
   onEditMessage,
   onDeleteTurn,
   deleteTurnLabel = "Delete turn",
@@ -651,6 +652,7 @@ function ChatBubble({
   onArtifactAction?: (message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) => void | Promise<void>;
   onArtifactPreview?: (message: ChatMessage, item: ChatArtifactItem) => void;
   locale?: string;
+  timeZone?: string;
   onEditMessage?: (content: string, message?: ChatMessage) => void;
   onDeleteTurn?: (message: ChatMessage) => void;
   deleteTurnLabel?: string;
@@ -700,7 +702,7 @@ function ChatBubble({
     return <AsyncTaskNoticeCard messageId={message.messageId} notice={asyncNotice} />;
   }
   if (isUser && message.interactionResponse) {
-    return <div className="ef-chat__message-entry ef-chat__message-entry--user"><InteractionReceipt message={message} actorName={actorName} hideMessageIdentity={hideMessageIdentity} /></div>;
+    return <div className="ef-chat__message-entry ef-chat__message-entry--user"><InteractionReceipt message={message} actorName={actorName} hideMessageIdentity={hideMessageIdentity} locale={locale} timeZone={timeZone} /></div>;
   }
   const messageAddon = renderMessageAddon
     ? renderMessageAddon({ message, isStreaming, processMessage })
@@ -786,7 +788,7 @@ function ChatBubble({
           </button>
         ) : null}
         {!message.interactionResponse || message.interactionResponse.answeredAt != null ? <span className="ef-chat__message-time">
-          {formatTime(message.createdAt)}
+          {formatTime(message.createdAt, { timeZone, locale })}
         </span> : null}
       </div> : null}
       {hasRenderableNode(messageAddon) ? (
@@ -1702,6 +1704,8 @@ export interface ChatPanelProps extends Pick<ComposerReactProps, "renderAttachme
   liveAguiPending?: boolean;
   /** Host language for tool card titles ('zh-CN' | 'en-US' | anything). */
   locale?: string;
+  /** IANA time zone for formatting message and debug event timestamps. */
+  timeZone?: string;
   messages: ChatMessage[];
   historyLoading?: boolean;
   historyLoadingOlder?: boolean;
@@ -1807,6 +1811,7 @@ export function ChatPanel({
   liveAguiPendingAnchorMessageCode,
   liveAguiPending,
   locale,
+  timeZone,
   messages,
   historyLoading = false,
   historyLoadingOlder = false,
@@ -2003,7 +2008,7 @@ export function ChatPanel({
   function renderProcessMessage(message: ChatMessage) {
     return <>
       <StructuredMessageDetails onPreviewImage={(source, alt) => setPreviewImage({ source, alt })} message={message} labels={workRailLabels} historyLabels={historyLabels} locale={locale} hasRunError={workTimeline.managedMessageIds.has(message.messageId) || displayedErrorRuns.has(message.runId ?? "") || lastHistoryErrorByRun.get(message.runId) !== message.messageId} />
-      {message.content.trim() || message.a2ui || message.interactionResponse || parseArtifacts(message.artifacts) ? <ChatBubble currentUserDisplayName={currentUserDisplayName} hideMessageIdentity={hideMessageIdentity} processMessage showAnnotationCitations={false} showActions={false} locale={locale}
+      {message.content.trim() || message.a2ui || message.interactionResponse || parseArtifacts(message.artifacts) ? <ChatBubble currentUserDisplayName={currentUserDisplayName} hideMessageIdentity={hideMessageIdentity} processMessage showAnnotationCitations={false} showActions={false} locale={locale} timeZone={timeZone}
         isStreaming={message.messageId === streamingAssistantMessageCode} message={message} a2uiSession={a2uiSession}
         a2uiDisabled={a2uiDisabled} onA2UIAction={onA2UIAction}
         artifactLabels={artifactLabels} artifactStates={artifactStates} onArtifactAction={onArtifactAction} onArtifactPreview={onArtifactPreview}
@@ -2015,7 +2020,7 @@ export function ChatPanel({
       showReasoningCards={showReasoningCards} locale={locale}
       events={run.events as ChatAguiStreamEvent[]} labels={workRailLabels} userInputRequests={userInputRequests}
       renderRunNoticeExtra={renderRunNoticeExtra}
-      debugEvents={run.includeRunMetadata === false ? [] : (run.runIds ?? [run.runId]).flatMap(runId => presentation.debugEventsByRunCode.get(runId) ?? []).map(describeDebugEvent)} />;
+      debugEvents={run.includeRunMetadata === false ? [] : (run.runIds ?? [run.runId]).flatMap(runId => presentation.debugEventsByRunCode.get(runId) ?? []).map(event => describeDebugEvent(event, { timeZone, locale }))} />;
   }
 
   function scrollToBottom(behavior: ScrollBehavior = "auto") {
@@ -2140,6 +2145,7 @@ export function ChatPanel({
                                   onArtifactAction={onArtifactAction}
                                   onArtifactPreview={onArtifactPreview}
                                   locale={locale}
+                                  timeZone={timeZone}
                                   onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel}
                                   renderMessageActions={renderMessageActions}
                                   renderMessageAddon={renderMessageAddon}
@@ -2160,6 +2166,7 @@ export function ChatPanel({
                                   onArtifactAction={onArtifactAction}
                                   onArtifactPreview={onArtifactPreview}
                                   locale={locale}
+                                  timeZone={timeZone}
                                   onEditMessage={onEditMessage} onDeleteTurn={onDeleteTurn} deleteTurnLabel={deleteTurnLabel}
                                   renderMessageActions={renderMessageActions}
                                   renderMessageAddon={renderMessageAddon}

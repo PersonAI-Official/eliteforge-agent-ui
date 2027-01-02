@@ -398,6 +398,7 @@ function endResize(event: PointerEvent) {
           :live-agui-pending-anchor-message-code="liveAguiPendingAnchorMessageCode"
           :live-agui-pending="liveAguiPending"
           :locale="props.locale"
+          :time-zone="props.timeZone"
           :messages="messages"
           :history-loading="props.historyLoading"
           :history-loading-older="props.historyLoadingOlder"

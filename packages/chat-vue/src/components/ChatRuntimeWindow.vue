@@ -2271,6 +2271,7 @@ const panelCommonProps = computed(() => ({
   userInputLabels: props.config.userInputLabels,
   userInputRequests: presentedUserInputRequests.value,
   locale: props.locale ?? props.config.locale,
+  timeZone: props.timeZone ?? props.config.timeZone,
   workRailLabels: props.config.workRailLabels,
   userInputAnswerPending: userInputAnswerPending.value,
   userInputAnswerFailed: Boolean(failedUserInput.value && failedUserInput.value.sessionId === session.value?.sessionId && failedUserInput.value.requestId === userInputRequest.value?.requestId),

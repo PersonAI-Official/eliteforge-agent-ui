@@ -1,11 +1,40 @@
-export function formatTime(value: string) {
+export interface FormatTimeOptions {
+  /** IANA time zone identifier (e.g. 'Asia/Shanghai', 'UTC', 'America/New_York'). */
+  timeZone?: string;
+  /** BCP 47 locale tag (e.g. 'zh-CN', 'en-US'). */
+  locale?: string;
+}
+
+function isValidTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function formatTime(
+  value: string | number,
+  options?: string | FormatTimeOptions,
+) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("en-US", {
+  if (Number.isNaN(date.getTime())) return String(value);
+  const resolved = typeof options === "string" ? { timeZone: options } : options;
+  const rawTimeZone = resolved?.timeZone?.trim();
+  const timeZone = rawTimeZone && isValidTimeZone(rawTimeZone) ? rawTimeZone : undefined;
+  const locale = resolved?.locale?.trim() || "en-US";
+  const formatOptions: Intl.DateTimeFormatOptions = {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).format(date);
+    ...(timeZone ? { timeZone } : {}),
+  };
+  try {
+    return new Intl.DateTimeFormat(locale, formatOptions).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("en-US", formatOptions).format(date);
+  }
 }
 
 export function truncateLabel(value: string, maxLength = 64) {

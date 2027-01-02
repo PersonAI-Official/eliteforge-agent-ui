@@ -13,11 +13,15 @@ export function InteractionReceipt({
   message,
   actorName,
   hideMessageIdentity = false,
+  locale,
+  timeZone,
   theme,
 }: {
   message: ChatMessage;
   actorName: string;
   hideMessageIdentity?: boolean;
+  locale?: string;
+  timeZone?: string;
   theme: ChatReactNativeTheme;
 }): ReactNode {
   const [open, setOpen] = useState(false);
@@ -69,7 +73,7 @@ export function InteractionReceipt({
               <Text style={chatMetaTextStyle(theme)}>{actorName}</Text>
             ) : <View />}
             {response.answeredAt != null ? (
-              <Text style={chatMetaTextStyle(theme)}>{formatTime(message.createdAt)}</Text>
+              <Text style={chatMetaTextStyle(theme)}>{formatTime(message.createdAt, { timeZone, locale })}</Text>
             ) : null}
           </View>
           {response.rows.map((row, index) => (

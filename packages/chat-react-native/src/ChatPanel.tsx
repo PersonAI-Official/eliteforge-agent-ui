@@ -119,6 +119,8 @@ export interface ChatPanelProps
   onArtifactAction?: (message: ChatMessage, item: ChatArtifactItem, action: ChatArtifactAction) => void | Promise<void>;
   onArtifactPreview?: (message: ChatMessage, item: ChatArtifactItem) => void;
   locale?: string;
+  /** IANA time zone for formatting message and debug event timestamps. */
+  timeZone?: string;
   /** Labels for annotation counts and uncited annotation references. */
   annotationLabels?: ChatAnnotationLabels;
   formatAnnotationCount?: (count: number) => string;
@@ -180,6 +182,7 @@ export function ChatPanel({
   onArtifactAction,
   onArtifactPreview,
   locale,
+  timeZone,
   annotationLabels,
   formatAnnotationCount,
   renderMessageActions,
@@ -262,6 +265,7 @@ export function ChatPanel({
         showReasoningCards={showReasoningCards}
         streamingAssistantMessageCode={streamingAssistantMessageCode}
         theme={themeOverride}
+        timeZone={timeZone}
         userInputLabels={userInputLabels}
         userInputRequests={userInputRequests}
         workRailLabels={workRailLabels}

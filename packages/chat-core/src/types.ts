@@ -685,6 +685,8 @@ export interface ChatClientConfig {
   steeringInputPlaceholder?: string;
   /** Host language for localized tool card titles ('zh-CN' | 'en-US' | ...). */
   locale?: string;
+  /** IANA time zone for formatting message and debug event timestamps ('Asia/Shanghai' | 'UTC' | ...). */
+  timeZone?: string;
   runningEnterSubmitMode?: ChatRunningSubmitMode;
   maxFileSize?: number;
   maxLimitFile?: number;

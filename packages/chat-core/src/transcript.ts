@@ -2,6 +2,7 @@ import { newerBatchRevision, parseToolBatchSnapshot, TOOL_BATCH_ACTIVITY_TYPE } 
 import {
   deriveReasoningPreview,
   formatTime,
+  type FormatTimeOptions,
   reasoningLastSentence,
   truncateLabel,
 } from "./display";
@@ -1302,8 +1303,11 @@ export function summarizeReasoning(card: ReasoningWorkCard) {
   return deriveReasoningPreview(card.summary);
 }
 
-export function describeDebugEvent(event: TranscriptAguiEvent) {
-  return `${aguiEventType(event)} · ${formatTime(aguiEventTime(event))} · ${aguiEventSummary(event)}`;
+export function describeDebugEvent(
+  event: TranscriptAguiEvent,
+  options?: string | FormatTimeOptions,
+) {
+  return `${aguiEventType(event)} · ${formatTime(aguiEventTime(event), options)} · ${aguiEventSummary(event)}`;
 }
 
 /** Replay and live streams share the same maintenance lock lifecycle. */

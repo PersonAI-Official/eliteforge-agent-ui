@@ -59,6 +59,7 @@ const props = withDefaults(defineProps<ChatPanelProps>(), {
   liveAguiPendingAnchorMessageCode: "",
   liveAguiPending: false,
   locale: undefined,
+  timeZone: undefined,
   onCreateSession: undefined,
   onEditMessage: undefined,
   onEditQueuedMessage: undefined,
@@ -276,7 +277,7 @@ function workRailsForMessage(message: ChatMessage, before = false) {
 
 function debugEventsForRun(runId: string) {
   return (presentation.value.debugEventsByRunCode.get(runId) ?? []).map(
-    (event) => describeDebugEvent(event),
+    (event) => describeDebugEvent(event, { timeZone: props.timeZone, locale: props.locale }),
   );
 }
 
@@ -378,7 +379,7 @@ onMounted(() => {
                     <ChatBubble v-if="processMessage.content.trim() || processMessage.a2ui || processMessage.interactionResponse || parseArtifacts(processMessage.artifacts)" :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(processMessage.messageId)" :message="processMessage" process-message :show-annotation-citations="false" :show-actions="false"
                       :hide-message-identity="props.hideMessageIdentity" :current-user-display-name="currentUserDisplayName" :is-streaming="processMessage.messageId === streamingAssistantMessageCode"
                       :on-delete-turn="props.onDeleteTurn" :delete-turn-label="props.deleteTurnLabel" :on-a2-u-i-action="props.onA2UIAction" :a2ui-session="props.a2uiSession" :a2ui-disabled="props.a2uiDisabled"
-                      :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale"
+                      :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale" :time-zone="props.timeZone"
                       @edit-message="(content: string, message: ChatMessage) => emit('edit-message', content, message)" />
                   </template>
                 </AguiRunWorkRail>
@@ -402,7 +403,7 @@ onMounted(() => {
                 :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(message.messageId)"
                 :message="message"
                 :on-delete-turn="props.onDeleteTurn" :delete-turn-label="props.deleteTurnLabel" :on-a2-u-i-action="props.onA2UIAction" :a2ui-session="props.a2uiSession" :a2ui-disabled="props.a2uiDisabled"
-                      :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale"
+                      :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale" :time-zone="props.timeZone"
                 @edit-message="
                   (content: string, message: ChatMessage) => emit('edit-message', content, message)
                 "
@@ -427,7 +428,7 @@ onMounted(() => {
                 :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(message.messageId)"
                 :message="message"
                 :on-delete-turn="props.onDeleteTurn" :delete-turn-label="props.deleteTurnLabel" :on-a2-u-i-action="props.onA2UIAction" :a2ui-session="props.a2uiSession" :a2ui-disabled="props.a2uiDisabled"
-                      :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale"
+                      :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale" :time-zone="props.timeZone"
                 @edit-message="
                   (content: string, message: ChatMessage) => emit('edit-message', content, message)
                 "
@@ -469,7 +470,7 @@ onMounted(() => {
                     <ChatBubble v-if="processMessage.content.trim() || processMessage.a2ui || processMessage.interactionResponse || parseArtifacts(processMessage.artifacts)" :annotation-labels="props.annotationLabels" :format-annotation-count="formatAnnotationCount" :annotations="annotationMap.get(processMessage.messageId)" :message="processMessage" process-message :show-annotation-citations="false" :show-actions="false"
                       :hide-message-identity="props.hideMessageIdentity" :current-user-display-name="currentUserDisplayName" :is-streaming="processMessage.messageId === streamingAssistantMessageCode"
                       :on-delete-turn="props.onDeleteTurn" :delete-turn-label="props.deleteTurnLabel" :on-a2-u-i-action="props.onA2UIAction" :a2ui-session="props.a2uiSession" :a2ui-disabled="props.a2uiDisabled"
-                      :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale"
+                      :artifact-labels="props.artifactLabels" :artifact-states="props.artifactStates" :on-artifact-action="props.onArtifactAction" :on-artifact-preview="props.onArtifactPreview" :locale="props.locale" :time-zone="props.timeZone"
                       @edit-message="(content: string, message: ChatMessage) => emit('edit-message', content, message)" />
                   </template>
                 </AguiRunWorkRail>
